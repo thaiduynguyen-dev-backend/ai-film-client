@@ -39,3 +39,15 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+.next-shot
+
+# cloudflare / opennext
+.open-next
+.wrangler
+cloudflare-env.d.ts
+
+# thu m?c build ph? khi ch?y th?
+/.next-*/
+
+# Cho phép commit file mẫu biến môi trường
+!.env.example

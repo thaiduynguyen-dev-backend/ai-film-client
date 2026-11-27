@@ -1,0 +1,19 @@
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"main": ".open-next/worker.js",
+	"name": "affica-ai-film-studio",
+	"compatibility_date": "2026-09-01",
+	"compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+	"assets": {
+		"directory": ".open-next/assets",
+		"binding": "ASSETS"
+	},
+	"services": [
+		{
+			// Self-reference service binding, tên service phải trùng tên worker
+			"binding": "WORKER_SELF_REFERENCE",
+			"service": "affica-ai-film-studio"
+		}
+	]
+	// Chưa bật R2 (incremental cache) và Images: app hiện không dùng ISR hay tối ưu ảnh.
+}

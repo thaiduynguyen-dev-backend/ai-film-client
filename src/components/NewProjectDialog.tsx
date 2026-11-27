@@ -1,0 +1,95 @@
+"use client";
+
+import { useState } from "react";
+import { createPortal } from "react-dom";
+import { Plus } from "lucide-react";
+import { Btn } from "./ui";
+import { useToast } from "./Toast";
+import { useWorkspace, type Project } from "@/lib/workspace";
+
+/** Hộp thoại tạo dự án mới, dùng ở bộ chọn dự án và ở trang Tất cả dự án. */
+export default function NewProjectDialog({ open, onClose, onCreated }: { open: boolean; onClose: () => void; onCreated?: (p: Project) => void }) {
+  const { create } = useWorkspace();
+  const toast = useToast();
+  const [name, setName] = useState("");
+  const [ratio, setRatio] = useState<Project["ratio"]>("9:16");
+  const [count, setCount] = useState(10);
+  const [note, setNote] = useState("");
+
+  if (!open || typeof document === "undefined") return null;
+
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!name.trim()) return;
+    const p = create({ name, ratio, episodeCount: count, note });
+    setName("");
+    setNote("");
+    onClose();
+    toast({ title: `Đã tạo dự án ${p.name}`, desc: `${p.episodes.length} tập, tỉ lệ ${p.ratio}. Bắt đầu bằng nhập kịch bản.` });
+    onCreated?.(p);
+  };
+
+  return createPortal(
+    <div className="overlay-in fixed inset-0 z-[80] flex items-start justify-center bg-[rgb(10_12_24/0.45)] px-4 pt-[14vh] backdrop-blur-sm" onMouseDown={onClose}>
+      <form
+        onSubmit={submit}
+        onMouseDown={(e) => e.stopPropagation()}
+        className="palette-in w-full max-w-[460px] rounded-2xl border border-line-strong bg-surface p-5 shadow-[0_40px_90px_-30px_rgb(10_12_24/0.6)]"
+        role="dialog"
+        aria-label="Tạo dự án mới"
+      >
+        <h3 className="text-[16px] font-semibold">Tạo dự án mới</h3>
+        <p className="mt-1 text-[13px] text-muted">Dự án mới bắt đầu trống. Bước đầu tiên là nhập kịch bản.</p>
+
+        <label className="mt-4 block">
+          <span className="mb-1.5 block text-[13px] font-medium">Tên dự án</span>
+          <input
+            autoFocus
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="Ví dụ: Hào Môn Đảo Ngược"
+            className="h-10 w-full rounded-lg border border-line-strong bg-surface-2 px-3 text-[14px] outline-none placeholder:text-subtle focus:border-accent"
+          />
+        </label>
+
+        <div className="mt-4 grid grid-cols-2 gap-3">
+          <label className="block">
+            <span className="mb-1.5 block text-[13px] font-medium">Tỉ lệ khung</span>
+            <select value={ratio} onChange={(e) => setRatio(e.target.value as Project["ratio"])} className="h-10 w-full rounded-lg border border-line-strong bg-surface-2 px-3 text-[14px] outline-none focus:border-accent">
+              <option value="9:16">9:16 (dọc)</option>
+              <option value="16:9">16:9 (ngang)</option>
+            </select>
+          </label>
+          <label className="block">
+            <span className="mb-1.5 block text-[13px] font-medium">Số tập</span>
+            <input
+              type="number"
+              min={1}
+              max={60}
+              value={count}
+              onChange={(e) => setCount(Number(e.target.value))}
+              className="h-10 w-full rounded-lg border border-line-strong bg-surface-2 px-3 text-[14px] outline-none focus:border-accent"
+            />
+          </label>
+        </div>
+
+        <label className="mt-4 block">
+          <span className="mb-1.5 block text-[13px] font-medium">Mô tả (tùy chọn)</span>
+          <textarea
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            rows={2}
+            placeholder="Thể loại, giọng điệu, ghi chú cho team…"
+            className="w-full resize-none rounded-lg border border-line-strong bg-surface-2 p-3 text-[14px] outline-none placeholder:text-subtle focus:border-accent"
+          />
+        </label>
+
+        <div className="mt-5 flex justify-end gap-2">
+          <Btn type="button" onClick={onClose}>Hủy</Btn>
+          <Btn type="submit" variant="primary" icon={Plus} disabled={!name.trim()}>Tạo dự án</Btn>
+        </div>
+      </form>
+    </div>,
+    document.body,
+  );
+}
