@@ -82,10 +82,10 @@ export default function Sidebar() {
         </nav>
 
         <div className="sb-user m-3 flex items-center gap-2.5 rounded-xl border border-line bg-surface-2 p-2.5">
-          <Avatar name={me?.name ?? me?.email ?? "Lan"} size={32} />
+          <Avatar name={me?.name ?? me?.email ?? "Khách"} size={32} />
           <div className="sb-hide min-w-0 flex-1 leading-tight">
-            <div className="truncate text-[13px] font-medium" title={me?.email}>{me?.name ?? me?.email ?? "Lan Nguyễn"}</div>
-            <div className="text-[11px] text-subtle">{me ? ROLE_LABEL[me.role] : "Editor"}</div>
+            <div className="truncate text-[13px] font-medium" title={me?.email}>{me?.name ?? me?.email ?? "Tài khoản thử"}</div>
+            <div className="text-[11px] text-subtle">{me ? ROLE_LABEL[me.role] : "Chế độ thử"}</div>
           </div>
           <LogoutButton />
         </div>

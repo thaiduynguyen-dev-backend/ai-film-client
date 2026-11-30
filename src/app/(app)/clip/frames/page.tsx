@@ -11,7 +11,7 @@ import VideoFrame from "@/components/VideoFrame";
 import { useToast } from "@/components/Toast";
 import { MODEL_LIST, type ModelId } from "@/lib/ark";
 import { coverage, fmtT } from "@/lib/continuity";
-import { clips } from "@/lib/mock";
+import { useEpisode } from "@/lib/episode";
 import { FRAME_SOURCE_LABEL, SIZE_CLASS_LABEL, shots as allShots, videoOf, type SizeClass } from "@/lib/shots";
 import { useProject } from "@/lib/store";
 import { useClipParam } from "@/lib/useClip";
@@ -26,6 +26,7 @@ const ANGLES: { label: string; sizeClass: SizeClass }[] = [
 ];
 
 function FramesInner() {
+  const { clips } = useEpisode();
   const sp = useSearchParams();
   const toast = useToast();
   const { frames, packs, toggleRef, moveRef, approveFrame, addFrame, addAngle } = useProject();
@@ -321,10 +322,33 @@ function FramesInner() {
   );
 }
 
+/** Chưa có shot hay video thì chưa có khung nào để cắt: hiện trạng thái trống thay vì giả vờ có dữ liệu. */
+function FramesGate() {
+  if (allShots.length === 0) {
+    return (
+      <Page>
+        <PageHeader icon={Layers} help="tab.frames"
+          eyebrow="Kho khung hình"
+          title="Khung hình và góc máy"
+          desc="Khung cuối từng shot được cắt từ video, kèm các góc phụ, để chọn làm reference cho clip kế. Gói reference giữ đúng thứ tự đính kèm."
+        />
+        <div className="surface rounded-2xl px-8 py-12 text-center">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-accent/12 text-accent"><Layers size={26} /></div>
+          <h2 className="mt-5 text-[20px] font-semibold tracking-tight">Chưa có khung hình nào</h2>
+          <p className="mx-auto mt-2 max-w-[520px] text-[14px] text-muted">
+            Khung hình có sau khi clip chạy xong và có video: tool cắt khung cuối của từng shot từ video bằng FFmpeg, theo các mốc giây trong timeline của prompt.
+          </p>
+        </div>
+      </Page>
+    );
+  }
+  return <FramesInner />;
+}
+
 export default function FramesPage() {
   return (
     <Suspense fallback={null}>
-      <FramesInner />
+      <FramesGate />
     </Suspense>
   );
 }

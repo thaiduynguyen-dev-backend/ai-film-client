@@ -10,9 +10,9 @@ import type { NextRequest } from "next/server";
  * cảnh báo "middleware deprecated", có thể bỏ qua cho tới khi adapter hỗ trợ proxy.ts.
  *
  * Hai chế độ:
- * - Có BACKEND_URL: hỏi backend (/api/auth/me) xem cookie phiên có hợp lệ không (đăng nhập Google thật).
+ * - Chế độ google (có BACKEND_URL): hỏi backend (/api/auth/me) xem cookie phiên có hợp lệ không (đăng nhập Google thật).
  *   Kết quả được nhớ ngắn hạn để không gọi backend ở mọi lần chuyển trang.
- * - Không có BACKEND_URL: chế độ mock, chỉ kiểm cookie "afs_session" có tồn tại. KHÔNG phải bảo mật thật.
+ * - Chế độ mock: , chỉ kiểm cookie "afs_session" có tồn tại. KHÔNG phải bảo mật thật.
  */
 const SESSION = "afs_session";
 const memo = new Map<string, { ok: boolean; exp: number }>();
@@ -39,7 +39,8 @@ async function sessionValid(backend: string, cookie: string | undefined): Promis
 
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
-  const backend = (process.env.BACKEND_URL ?? "").replace(/\/$/, "");
+  // Chỉ kiểm phiên qua backend khi đăng nhập Google thật. Chế độ mock vẫn chỉ kiểm cookie, dù BACKEND_URL có bật cho cầu /api.
+  const backend = process.env.NEXT_PUBLIC_AUTH_MODE === "google" ? (process.env.BACKEND_URL ?? "").replace(/\/$/, "") : "";
   const cookie = request.cookies.get(SESSION)?.value;
   const authed = backend ? await sessionValid(backend, cookie) : request.cookies.has(SESSION);
   const isLogin = pathname === "/login";

@@ -8,35 +8,36 @@ import { Badge, Btn, Card, Page, PageHeader, Poster, Ring, Stat } from "@/compon
 import VideoFrame from "@/components/VideoFrame";
 import { videoOf } from "@/lib/shots";
 import EditProjectButton from "@/components/EditProjectButton";
-import { assets, clips, frames, gates } from "@/lib/mock";
+import { useEpisode } from "@/lib/episode";
+import { useImportedScript } from "@/lib/scriptImport";
+import { costOf, usd } from "@/lib/ark";
+import { ago } from "@/lib/portfolio";
 import { useWorkspace } from "@/lib/workspace";
 
 const clipTone = { "Thành công": "ok", "Bị chặn": "err", "Nháp": "idle", "Sẵn sàng": "info", "Đang chạy": "info", "Lỗi": "err" } as const;
 
-const todos = [
-  { icon: Images, text: "Duyệt 4 ảnh còn lại", sub: "Tối đa 10 ảnh mỗi lượt", href: "/prepare/assets", tone: "warn" },
-  { icon: ScanFace, text: "Xác nhận Khung cuối thật T1C02", sub: "Mở khóa clip T1C03", href: "/clip/confirm?clip=T1C02", tone: "warn" },
-  { icon: ShieldAlert, text: "T1C05 bị chặn kiểm duyệt", sub: "Áp cả bộ bản nhẹ cùng lúc", href: "/clip/edit?clip=T1C05&view=prompt", tone: "err" },
-  { icon: Sparkles, text: "Trả lời 1 mục CẦN XÁC NHẬN", sub: "Kết tập: ĐIỂM NỐI", href: "/prepare/script", tone: "info" },
-] as const;
-
-const activity = [
-  { who: "Minh", what: "duyệt ảnh PhongNguMaster", t: "10 phút trước" },
-  { who: "Lan", what: "gửi T1C02 (V3) lên API", t: "42 phút trước" },
-  { who: "Hệ thống", what: "T1C02 bị chặn: nội dung không phù hợp", t: "40 phút trước" },
-  { who: "Lan", what: "xác nhận Khung cuối thật T1C01", t: "2 giờ trước" },
-];
+type Todo = { icon: typeof Images; text: string; sub: string; href: string; tone: "warn" | "err" | "info" };
 
 export default function Dashboard() {
   const ws = useWorkspace();
-  const approved = assets.filter((a) => a.status === "Đã duyệt").length;
+  const { stored } = useImportedScript();
+  const { clips, assets, gates, questionsLeft, imagesApproved: approved } = useEpisode();
   const done = clips.filter((c) => c.status === "Thành công").length;
   const blocked = clips.filter((c) => c.status === "Bị chặn").length;
-  const pendingFrames = frames.filter((f) => !f.confirmed).length;
+  const pendingFrames = 0; // khung cuối chờ xác nhận: có khi clip đã chạy và có video
   const doneGates = gates.filter((g) => g.status === "done").length;
-  const progress = Math.round((doneGates / gates.length) * 100);
-  const active = gates.find((g) => g.status === "active")!;
+  const progress = Math.round((doneGates / Math.max(1, gates.length)) * 100);
+  const active = gates.find((g) => g.status === "active");
   const totalDur = clips.reduce((s, c) => s + c.dur, 0);
+  const nextClip = clips.find((c) => c.status === "Nháp");
+  const errors = stored?.data.check.errors ?? 0;
+
+  // Việc cần làm: suy ra từ kịch bản đã nhập
+  const todos: Todo[] = [];
+  if (errors > 0) todos.push({ icon: ShieldAlert, text: `Kịch bản còn ${errors} lỗi E`, sub: "Sửa kịch bản rồi nhập lại", href: "/prepare/script", tone: "err" });
+  if (questionsLeft > 0) todos.push({ icon: Sparkles, text: `Trả lời ${questionsLeft} mục CẦN XÁC NHẬN`, sub: "Chưa trả lời hết thì dừng, không tự bịa", href: "/prepare/script", tone: "info" });
+  if (assets.length - approved > 0) todos.push({ icon: Images, text: `Duyệt ${assets.length - approved} ảnh còn lại`, sub: "Tối đa 10 ảnh mỗi lượt", href: "/prepare/assets", tone: "warn" });
+  const activity = stored ? [{ who: "Bạn", what: `nhập kịch bản T${stored.data.tap} từ ${stored.label}`, t: ago(stored.at) }] : [];
 
   return (
     <Page>
@@ -53,10 +54,10 @@ export default function Dashboard() {
               <Badge tone="info">Bước hiện tại</Badge>
               <span className="text-xs text-subtle">{doneGates}/{gates.length} cổng đã qua</span>
             </div>
-            <h2 className="mt-2.5 text-2xl font-semibold tracking-tight">{active.label}</h2>
-            <p className="mt-1 text-sm text-muted">{active.at}. Ảnh chưa duyệt hết thì chưa được viết hay chạy prompt video.</p>
+            <h2 className="mt-2.5 text-2xl font-semibold tracking-tight">{active?.label ?? "Hoàn tất các cổng"}</h2>
+            <p className="mt-1 text-sm text-muted">{active?.at ? `${active.at}. ` : ""}Ảnh chưa duyệt hết thì chưa được viết hay chạy prompt video.</p>
             <div className="mt-4 flex gap-2">
-              <Link href={active.href}><Btn variant="primary" icon={ArrowRight}>Tiếp tục duyệt ảnh</Btn></Link>
+              <Link href={active?.href ?? "/episode"}><Btn variant="primary" icon={ArrowRight}>Tiếp tục</Btn></Link>
               <Link href="/episode"><Btn>Xem các cổng duyệt</Btn></Link>
             </div>
           </div>
@@ -83,8 +84,8 @@ export default function Dashboard() {
 
       {/* Stats */}
       <div className="mt-5 grid grid-cols-2 gap-4 xl:grid-cols-4">
-        <Stat icon={Images} label="Ảnh đã duyệt" value={`${approved}/${assets.length}`} hint={`${assets.length - approved} ảnh chờ xử lý`} tone="info" />
-        <Stat icon={Clapperboard} label="Clip thành công" value={`${done}/${clips.length}`} hint="Chạy qua Omni Reference" tone="ok" />
+        <Stat icon={Images} label="Ảnh đã duyệt" value={`${approved}/${assets.length}`} hint={assets.length ? `${assets.length - approved} ảnh chờ xử lý` : "Không có tài sản mới"} tone="info" />
+        <Stat icon={Clapperboard} label="Clip thành công" value={`${done}/${clips.length}`} hint="Chưa có clip nào chạy" tone="ok" />
         <Stat icon={ShieldAlert} label="Clip bị chặn" value={String(blocked)} hint="Cần áp bản nhẹ" tone={blocked ? "err" : "idle"} />
         <Stat icon={ScanFace} label="Khung cuối chờ xác nhận" value={String(pendingFrames)} hint="Chặn clip phụ thuộc" tone={pendingFrames ? "warn" : "idle"} />
       </div>
@@ -111,6 +112,7 @@ export default function Dashboard() {
           </Card>
 
           <Card title="Hoạt động gần đây">
+            {activity.length === 0 && <p className="px-5 pb-4 text-[13px] text-muted">Chưa có hoạt động nào.</p>}
             <ul className="px-5 pb-4">
               {activity.map((a, i) => (
                 <li key={i} className="reveal relative flex gap-3 py-2.5" style={{ "--i": i + 5 } as React.CSSProperties}>
@@ -125,7 +127,8 @@ export default function Dashboard() {
         </div>
 
         <div className="space-y-5">
-          <Card title="Việc cần làm" help="card.todos" right={<Badge tone="warn">{todos.length}</Badge>}>
+          <Card title="Việc cần làm" help="card.todos" right={<Badge tone={todos.length ? "warn" : "ok"}>{todos.length}</Badge>}>
+            {todos.length === 0 && <p className="px-5 pb-4 text-[13px] text-muted">Không có việc nào đang chờ.</p>}
             <ul className="px-2 pb-2">
               {todos.map((t, ti) => {
                 const tone = { warn: "text-warn bg-warn/10", err: "text-err bg-err/10", info: "text-accent bg-accent/10" }[t.tone];
@@ -147,12 +150,14 @@ export default function Dashboard() {
 
           <Card title="Chi phí" help="card.cost" right={<Wallet size={15} className="text-subtle" />} pad>
             <div className="flex items-end justify-between">
-              <div className="text-3xl font-semibold tabular-nums tracking-tight">$18,40</div>
+              <div className="text-3xl font-semibold tabular-nums tracking-tight">{usd(0)}</div>
               <div className="pb-1 text-xs text-subtle">tổng đã tiêu</div>
             </div>
-            <div className="mt-4 space-y-2 text-[13px]">
-              <div className="flex justify-between"><span className="text-muted">Ước tính T1C03</span><span className="tabular-nums">~$2,10</span></div>
-            </div>
+            {nextClip && (
+              <div className="mt-4 space-y-2 text-[13px]">
+                <div className="flex justify-between"><span className="text-muted">Ước tính {nextClip.id} (2.5, 720p)</span><span className="tabular-nums">~{usd(costOf("2.5", "720p", ws.project.ratio, nextClip.dur))}</span></div>
+              </div>
+            )}
           </Card>
         </div>
       </div>

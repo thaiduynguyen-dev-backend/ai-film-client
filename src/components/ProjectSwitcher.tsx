@@ -6,18 +6,8 @@ import { createPortal } from "react-dom";
 import { Check, ChevronsUpDown, LayoutGrid, Pencil, Plus } from "lucide-react";
 import NewProjectDialog from "./NewProjectDialog";
 import EditProjectDialog from "./EditProjectDialog";
+import ProjectLogo from "./ProjectLogo";
 import { useWorkspace } from "@/lib/workspace";
-
-function Thumb({ name, size = 28 }: { name: string; size?: number }) {
-  return (
-    <div
-      className="flex shrink-0 items-center justify-center rounded-md bg-[linear-gradient(160deg,#ff9a2e,#c2410c)] text-[12px] font-bold text-white ring-1 ring-white/10"
-      style={{ width: size, height: size * 1.4 }}
-    >
-      {name.slice(0, 1).toUpperCase()}
-    </div>
-  );
-}
 
 export default function ProjectSwitcher() {
   const { projects, project, episode, select } = useWorkspace();
@@ -41,7 +31,7 @@ export default function ProjectSwitcher() {
         aria-expanded={open}
         className="sb-center group flex w-full items-center gap-3 rounded-xl border border-line bg-surface-2 p-2.5 text-left transition hover:border-accent"
       >
-        <Thumb name={project.name} size={28} />
+        <ProjectLogo project={project} size={32} />
         <div className="sb-hide min-w-0 flex-1">
           <div className="truncate text-[13.5px] font-semibold">{project.name}</div>
           <div className="text-[11.5px] text-muted">Tập {episode} · {project.ratio}</div>
@@ -66,7 +56,7 @@ export default function ProjectSwitcher() {
                     onClick={() => select(p.id)}
                     className={`flex w-full items-center gap-3 rounded-lg px-2.5 py-2 text-left transition ${p.id === project.id ? "bg-accent/12" : "hover:bg-surface-2"}`}
                   >
-                    <Thumb name={p.name} size={22} />
+                    <ProjectLogo project={p} size={26} />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-[13.5px] font-semibold">{p.name}</span>
                       <span className="block text-[11.5px] text-subtle">{p.episodes.length} tập · {p.ratio}</span>

@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Activity, Ban, CheckCircle2, Clock, Copy, Download, KeyRound, RotateCcw, Wallet, Webhook } from "lucide-react";
 import { Badge, Bar, Btn, Card, Page, PageHeader, Segmented, Stat, Td, Th, type Tone } from "@/components/ui";
 import { useToast } from "@/components/Toast";
+import { useHealth } from "@/lib/health";
 import { initialTasks, type Task, type TaskStatus } from "@/lib/shots";
 import { ACCOUNT_LIMITS, MODEL_LIST, RESULT_URL_HOURS, TASK_ID_DAYS, errInfo, usd } from "@/lib/ark";
 
@@ -19,32 +20,11 @@ const label: Record<TaskStatus, { t: string; tone: Tone }> = {
 
 export default function Queue() {
   const toast = useToast();
+  const { health, failed } = useHealth();
   const [tasks, setTasks] = useState<Task[]>(initialTasks);
   const [plan, setPlan] = useState<"individual" | "enterprise">("individual");
   const concurrency = String(ACCOUNT_LIMITS[plan].concurrency);
   const [filter, setFilter] = useState<"all" | "active" | "done" | "problem">("all");
-
-  // Mô phỏng polling: tiến độ tăng dần, tác vụ chờ được nhận khi còn chỗ
-  useEffect(() => {
-    const max = Number(concurrency);
-    const id = window.setInterval(() => {
-      setTasks((prev) => {
-        let running = prev.filter((t) => t.status === "running").length;
-        return prev.map((t) => {
-          if (t.status === "running") {
-            const p = Math.min(100, t.progress + 3 + Math.round(Math.random() * 6));
-            return p >= 100 ? { ...t, progress: 100, status: "succeeded" as const, expiresInH: 24 } : { ...t, progress: p };
-          }
-          if (t.status === "queued" && running < max) {
-            running++;
-            return { ...t, status: "running" as const, progress: 4 };
-          }
-          return t;
-        });
-      });
-    }, 1600);
-    return () => window.clearInterval(id);
-  }, [concurrency]);
 
   const shown = tasks.filter((t) =>
     filter === "all" ? true
@@ -162,10 +142,13 @@ export default function Queue() {
         <div className="space-y-5">
           <Card title="Kết nối" help="q.connection" desc="Khóa API chỉ nằm ở máy chủ, không bao giờ xuống trình duyệt">
             <dl className="divide-y divide-line text-[13px]">
-              <div className="flex items-center justify-between px-5 py-3"><dt className="flex items-center gap-2 text-muted"><KeyRound size={14} /> API key</dt><dd className="font-mono text-[12px]">ark-••••••7f3a <Badge tone="ok">hợp lệ</Badge></dd></div>
-              <div className="flex items-center justify-between px-5 py-3"><dt className="flex items-center gap-2 text-muted"><Webhook size={14} /> Callback</dt><dd><Badge tone="ok">nhận lúc 11:44</Badge></dd></div>
+              <div className="flex items-center justify-between px-5 py-3"><dt className="text-muted">Backend</dt><dd>{failed ? <Badge tone="err">không kết nối được</Badge> : !health ? <Badge tone="idle">đang kiểm</Badge> : health.ok ? <Badge tone="ok">đã kết nối</Badge> : <Badge tone="err">lỗi database</Badge>}</dd></div>
+              <div className="flex items-center justify-between px-5 py-3"><dt className="flex items-center gap-2 text-muted"><KeyRound size={14} /> API key BytePlus</dt><dd>{health ? (health.arkKey ? <Badge tone="ok">đã cấu hình</Badge> : <Badge tone="warn">chưa có ARK_API_KEY</Badge>) : <span className="text-subtle">—</span>}</dd></div>
+              <div className="flex items-center justify-between px-5 py-3"><dt className="text-muted">Lưu trữ R2</dt><dd>{health ? (health.r2 ? <Badge tone="ok">đã cấu hình</Badge> : <Badge tone="warn">chưa cấu hình</Badge>) : <span className="text-subtle">—</span>}</dd></div>
+              <div className="flex items-center justify-between px-5 py-3"><dt className="flex items-center gap-2 text-muted"><Webhook size={14} /> Callback</dt><dd>{health ? (health.publicBaseUrl ? <Badge tone="ok">có địa chỉ công khai</Badge> : <Badge tone="idle">chỉ polling</Badge>) : <span className="text-subtle">—</span>}</dd></div>
+              <div className="flex items-center justify-between px-5 py-3"><dt className="text-muted">Python và FFmpeg</dt><dd>{health ? <span className="flex gap-1.5"><Badge tone={health.python ? "ok" : "err"} dot={false}>Python</Badge><Badge tone={health.ffmpeg ? "ok" : "err"} dot={false}>FFmpeg</Badge></span> : <span className="text-subtle">—</span>}</dd></div>
               <div className="flex items-center justify-between px-5 py-3"><dt className="text-muted">Polling dự phòng</dt><dd>mỗi 10 giây, tối đa 30 phút</dd></div>
-              <div className="flex items-center justify-between px-5 py-3"><dt className="text-muted">Tự tải về storage</dt><dd><Badge tone="ok">bật</Badge></dd></div>
+              <div className="flex items-center justify-between px-5 py-3"><dt className="text-muted">Tự tải về storage</dt><dd><Badge tone="idle">chưa nối</Badge></dd></div>
               <div className="flex items-center justify-between px-5 py-3"><dt className="text-muted">Gói tài khoản</dt><dd><Segmented value={plan} onChange={setPlan} options={[{ value: "individual", label: `Cá nhân · ${ACCOUNT_LIMITS.individual.concurrency}` }, { value: "enterprise", label: `Doanh nghiệp · ${ACCOUNT_LIMITS.enterprise.concurrency}` }]} /></dd></div>
             </dl>
           </Card>

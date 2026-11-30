@@ -8,7 +8,9 @@ import { Badge, Btn, Poster } from "./ui";
 import Hint from "./Hint";
 import { SHOT_COLORS } from "@/lib/palette";
 import type { HelpKey } from "@/lib/help";
-import { assets, project, type Clip } from "@/lib/mock";
+import { LIMITS, type Clip } from "@/lib/domain";
+import { useEpisode } from "@/lib/episode";
+import { useWorkspace } from "@/lib/workspace";
 import type { Shot } from "@/lib/shots";
 import { useProject } from "@/lib/store";
 import {
@@ -17,7 +19,7 @@ import {
 } from "@/lib/ark";
 
 const fmt = (n: number) => n.toLocaleString("vi-VN");
-const SPENT_SO_FAR = 18.4; // mock: tổng đã tiêu (sẽ lấy từ token thật của các lần chạy)
+const SPENT_SO_FAR = 0; // tổng đã tiêu: sẽ cộng từ token thật của các lần chạy khi nối backend
 const usd4 = (n: number) => `$${n.toFixed(4).replace(".", ",")}`;
 
 type Opt = { name: string; kind: "ref" | "audio" };
@@ -55,6 +57,8 @@ type Props = {
 /** Khung soạn một clip: shot → mô tả có @ tham chiếu → thanh thông số theo ModelArk → một nút chính. */
 export default function Composer({ clip, shots, text, onText, total, words, over, parent, parentLocked, nextV, dirtyCount, onSend, onLight, onSave }: Props) {
   const { frames } = useProject();
+  const { project } = useWorkspace();
+  const { assets } = useEpisode();
   const [modelId, setModelId] = useState<ModelId>("2.5");
   const [res, setRes] = useState<Resolution>("720p");
   const [audio, setAudio] = useState(true);
@@ -114,7 +118,8 @@ export default function Composer({ clip, shots, text, onText, total, words, over
   /* Ảnh nhân vật tải lên trực tiếp có thể bị chặn nếu là mặt người thật */
   const risky = clip.refs.filter((r) => assets.some((a) => a.name === r && a.type === "Nhân vật" && a.src === "upload"));
   const wordsOver = words > PROMPT_WORDS_RECOMMENDED;
-  const anyNote = errors.length > 0 || warns.length > 0 || over || parentLocked || spec.length > 0 || wordsOver || risky.length > 0 || durMismatch;
+  const emptyPrompt = total === 0;
+  const anyNote = emptyPrompt || errors.length > 0 || warns.length > 0 || over || parentLocked || spec.length > 0 || wordsOver || risky.length > 0 || durMismatch;
 
   const detect = (value: string, caret: number) => {
     const m = /@([\w\-.]*)$/.exec(value.slice(0, caret));
@@ -151,13 +156,13 @@ export default function Composer({ clip, shots, text, onText, total, words, over
   };
 
   /* ----- Nút chính theo trạng thái ----- */
-  const blocked = over || errors.length > 0 || spec.length > 0;
+  const blocked = emptyPrompt || over || errors.length > 0 || spec.length > 0;
   const primary = (() => {
     if (clip.status === "Đang chạy") return <Btn variant="primary" disabled icon={Clock}>Đang chạy…</Btn>;
     if (parentLocked && parent) return <Link href={`/clip/confirm?clip=${parent.id}`}><Btn variant="primary" icon={CircleCheck}>Duyệt khung cuối {parent.id} trước</Btn></Link>;
     if (clip.status === "Bị chặn") return <Btn variant="primary" icon={Sparkles} onClick={onLight}>Tạo bản nhẹ V{nextV}</Btn>;
     if (clip.status === "Thành công") return <Link href={`/clip/confirm?clip=${clip.id}`}><Btn variant="primary" icon={CircleCheck}>Duyệt khung cuối</Btn></Link>;
-    if (blocked) return <Btn variant="primary" disabled icon={AlertOctagon}>{over ? "Vượt giới hạn ký tự" : spec.length ? "Sửa thông số trước" : `Sửa ${errors.length} lỗi trước`}</Btn>;
+    if (blocked) return <Btn variant="primary" disabled icon={AlertOctagon}>{emptyPrompt ? "Soạn prompt trước" : over ? "Vượt giới hạn ký tự" : spec.length ? "Sửa thông số trước" : `Sửa ${errors.length} lỗi trước`}</Btn>;
     return <Btn variant="primary" icon={draft ? FlaskConical : Send} onClick={() => setConfirming(true)}>{draft ? "Tạo bản thử" : "Tạo clip"}</Btn>;
   })();
 
@@ -252,7 +257,7 @@ export default function Composer({ clip, shots, text, onText, total, words, over
                   {o.kind === "audio" ? <span className="flex h-9 w-9 items-center justify-center rounded-md bg-surface-3"><Music2 size={15} className="text-accent" /></span> : <Poster name={o.name} ratio="1:1" className="w-9" />}
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-mono text-[12.5px] font-medium">{o.name}</span>
-                    <span className="block text-[11px] text-subtle">{o.kind === "audio" ? "Giọng tham chiếu" : o.name.startsWith("KhungCuoi") ? "Khung cuối clip trước" : o.name.startsWith("PhongNgu") ? "Ảnh địa điểm" : "Nhân vật"}</span>
+                    <span className="block text-[11px] text-subtle">{o.kind === "audio" ? "Giọng tham chiếu" : o.name.startsWith("KhungCuoi") ? "Khung cuối clip trước" : (assets.find((a) => a.name === o.name)?.type ?? "Tham chiếu")}</span>
                   </span>
                 </button>
               </li>
@@ -371,8 +376,9 @@ export default function Composer({ clip, shots, text, onText, total, words, over
       {/* 4. Cảnh báo ngay tại khung soạn */}
       {anyNote && (
         <ul className="space-y-1.5">
+          {emptyPrompt && <Note tone="warn" text="Chưa có prompt. Gõ mô tả các shot ở trên, hoặc mở tab Prompt để soạn đủ 12 khối, rồi mới gửi được." />}
           {parentLocked && parent && <Note tone="err" text={`Khung cuối thật của ${parent.id} chưa được xác nhận. Clip này nối từ đó nên chưa gửi được.`} />}
-          {over && <Note tone="err" text={`Tổng ${fmt(total)} ký tự, vượt giới hạn ${fmt(project.charLimit)}. Cắt theo Phụ lục A, không cắt Lighting, HARD RULES, CAST RULES.`} />}
+          {over && <Note tone="err" text={`Tổng ${fmt(total)} ký tự, vượt giới hạn ${fmt(LIMITS.charLimit)}. Cắt theo Phụ lục A, không cắt Lighting, HARD RULES, CAST RULES.`} />}
           {spec.map((t) => <Note key={t} tone="err" code="ARK" text={t} />)}
           {errors.map((k, i) => <Note key={"e" + i} tone="err" code={k.code} text={k.msg} where={k.where} />)}
           {durMismatch && <Note tone="warn" code="ARK" text={`Thời lượng gửi ${durSel}s khác timeline trong kịch bản (kết thúc ở ${clip.dur}s). Prompt có mốc giây cố định, đổi độ dài có thể làm lệch các cú cắt.`} />}
@@ -391,8 +397,8 @@ export default function Composer({ clip, shots, text, onText, total, words, over
         <button onClick={() => setFull((o) => !o)} aria-expanded={full} className="flex min-w-0 flex-1 items-center gap-3 px-4 py-3 text-left">
           <span className="flex-1 text-[13.5px] font-medium">Prompt đầy đủ và request <span className="font-normal text-subtle">· 12 khối</span></span>
           <span className={`hidden font-mono text-xs tabular-nums sm:inline ${wordsOver ? "text-warn" : "text-muted"}`}>{fmt(words)} từ</span>
-          <span className={`font-mono text-xs tabular-nums ${over ? "text-err" : total > project.charTarget ? "text-warn" : "text-muted"}`}>{fmt(total)} / {fmt(project.charLimit)}</span>
-          <div className="hidden h-1.5 w-28 overflow-hidden rounded-full bg-surface-3 sm:block"><div className={`h-full rounded-full ${over ? "bg-err" : total > project.charTarget ? "bg-warn" : "bg-accent"}`} style={{ width: `${Math.min(100, (total / project.charLimit) * 100)}%` }} /></div>
+          <span className={`font-mono text-xs tabular-nums ${over ? "text-err" : total > LIMITS.charTarget ? "text-warn" : "text-muted"}`}>{fmt(total)} / {fmt(LIMITS.charLimit)}</span>
+          <div className="hidden h-1.5 w-28 overflow-hidden rounded-full bg-surface-3 sm:block"><div className={`h-full rounded-full ${over ? "bg-err" : total > LIMITS.charTarget ? "bg-warn" : "bg-accent"}`} style={{ width: `${Math.min(100, (total / LIMITS.charLimit) * 100)}%` }} /></div>
           <ChevronDown size={15} className={`text-subtle transition ${full ? "rotate-180" : ""}`} />
         </button>
         <Hint k="c.fullPrompt" className="mr-4" />

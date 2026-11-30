@@ -5,7 +5,7 @@ import { AlertOctagon, AlertTriangle, ArrowRight, CheckCircle2, Layers, Link2, L
 import { Badge, Btn, Page, PageHeader, Poster, Stat } from "@/components/ui";
 import FrameThumb from "@/components/FrameThumb";
 import { buildLinks, type Link as ChainLink } from "@/lib/continuity";
-import { clips } from "@/lib/mock";
+import { useEpisode } from "@/lib/episode";
 import { SIZE_CLASS_LABEL, shots as allShots } from "@/lib/shots";
 import { useProject } from "@/lib/store";
 
@@ -21,6 +21,7 @@ const dot = { err: "bg-err", warn: "bg-warn", ok: "bg-ok", none: "bg-line-strong
 const ring = { err: "border-err/40", warn: "border-warn/40", ok: "border-line", none: "border-line" } as const;
 
 export default function Continuity() {
+  const { clips } = useEpisode();
   const { frames, packs } = useProject();
   const links = buildLinks(frames);
   const byTo = new Map(links.map((l) => [l.to.id, l]));
@@ -75,7 +76,7 @@ export default function Continuity() {
         <div className="flex min-w-max items-stretch">
           {clips.map((clip, ci) => {
             const list = allShots.filter((s) => s.clip === clip.id);
-            const incomingCross = ci > 0 ? byTo.get(list[0].id) : undefined;
+            const incomingCross = ci > 0 && list[0] ? byTo.get(list[0].id) : undefined;
             const packN = (packs[clip.id] ?? []).length;
             return (
               <div key={clip.id} className="flex items-stretch">
@@ -112,6 +113,7 @@ export default function Continuity() {
                     </div>
                     <Badge tone={statusTone[clip.status]}>{clip.status}</Badge>
                   </header>
+                  {list.length === 0 && <p className="px-4 py-5 text-[12.5px] text-muted">Chưa có shot. Shot có khi prompt của clip được soạn.</p>}
                   <ol className="p-3">
                     {list.map((sh, i) => {
                       const end = frames.find((f) => f.id === `${sh.id}-e`);

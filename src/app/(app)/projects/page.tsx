@@ -6,17 +6,14 @@ import { AlertTriangle, ArrowRight, Clapperboard, FolderPlus, Layers, ListTodo, 
 import { Badge, Bar, Btn, Card, Page, PageHeader, Poster, Segmented, Stat } from "@/components/ui";
 import NewProjectDialog from "@/components/NewProjectDialog";
 import EditProjectDialog from "@/components/EditProjectDialog";
-import { inbox, projectSummary } from "@/lib/portfolio";
+import ProjectLogo from "@/components/ProjectLogo";
+import { ago, buildInbox, projectSummary } from "@/lib/portfolio";
+import { useAllImports } from "@/lib/scriptImport";
 import { useWorkspace, type Project } from "@/lib/workspace";
 
 const norm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/g, "d").toLowerCase();
 const money = (n: number) => `$${n.toFixed(2).replace(".", ",")}`;
 
-const activity = [
-  { who: "Minh", what: "duyệt ảnh PhongNguMaster", where: "Reverse · T1", t: "10 phút trước" },
-  { who: "Lan", what: "gửi T1C04 lên API", where: "Reverse · T1", t: "42 phút trước" },
-  { who: "Hệ thống", what: "T1C05 bị chặn: nội dung không phù hợp", where: "Reverse · T1", t: "1 giờ trước" },
-];
 
 export default function Projects() {
   const router = useRouter();
@@ -26,7 +23,17 @@ export default function Projects() {
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
 
-  const rows = projects.map((p) => ({ p, s: projectSummary(p) }));
+  const imports = useAllImports();
+  const rows = projects.map((p) => ({ p, s: projectSummary(p, imports) }));
+  const inbox = buildInbox(projects, imports);
+  // Hoạt động thật duy nhất hiện có: các lần nhập kịch bản
+  const activity = Object.entries(imports)
+    .map(([k, v]) => {
+      const [pid, ep] = k.split(":");
+      return { at: v.at, who: "Bạn", what: `nhập kịch bản ${ep} từ ${v.label}`, where: `${projects.find((x) => x.id === pid)?.name ?? pid} · ${ep}`, t: ago(v.at) };
+    })
+    .sort((a, b) => b.at - a.at)
+    .slice(0, 6);
   const shown = rows.filter(({ p, s }) => (filter === "all" || (filter === "active" ? s.started > 0 : s.started === 0)) && (!q || norm(p.name).includes(norm(q))));
 
   const totals = {
@@ -94,7 +101,7 @@ export default function Projects() {
                   <button onClick={() => open(p, act?.ep)} className="absolute inset-0 z-0 cursor-pointer" aria-label={`Mở dự án ${p.name}`} />
 
                   <div className="relative z-10 flex gap-4 pointer-events-none">
-                    <div className="w-[56px] shrink-0"><Poster name={p.name} ratio="9:16" caption={p.ratio} className="w-full" /></div>
+                    <div className="w-[56px] shrink-0">{p.logoKey ? <ProjectLogo project={p} size={56} /> : <Poster name={p.name} ratio="9:16" caption={p.ratio} className="w-full" />}</div>
                     <div className="min-w-0 flex-1">
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
@@ -105,7 +112,6 @@ export default function Projects() {
                         <div className="flex shrink-0 items-start gap-2">
                           <div className="flex flex-col items-end gap-1">
                             {isCurrent && <Badge tone="info" dot={false}>Đang chọn</Badge>}
-                            {p.sample && <Badge dot={false}>Mẫu</Badge>}
                           </div>
                           <button
                             onClick={() => setEditing(p.id)}
@@ -163,7 +169,8 @@ export default function Projects() {
         </div>
 
         <div className="space-y-5">
-          <Card title="Cần bạn xử lý" help="card.inbox" desc="Gộp từ mọi dự án" right={<Badge tone="warn">{inbox.length}</Badge>}>
+          <Card title="Cần bạn xử lý" help="card.inbox" desc="Gộp từ mọi dự án" right={<Badge tone={inbox.length ? "warn" : "ok"}>{inbox.length}</Badge>}>
+            {inbox.length === 0 && <p className="px-5 pb-4 text-[13px] text-muted">Không có việc nào đang chờ.</p>}
             <ul className="px-2 pb-2">
               {inbox.map((it, i) => {
                 const proj = projects.find((x) => x.id === it.project);
@@ -188,6 +195,7 @@ export default function Projects() {
           </Card>
 
           <Card title="Hoạt động gần đây">
+            {activity.length === 0 && <p className="px-5 pb-4 text-[13px] text-muted">Chưa có hoạt động nào.</p>}
             <ul className="px-5 pb-4">
               {activity.map((a, i) => (
                 <li key={i} className="relative flex gap-3 py-2.5">

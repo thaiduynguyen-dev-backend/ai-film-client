@@ -7,18 +7,21 @@ import { Check, ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import { Badge } from "./ui";
 import Hint from "./Hint";
 import { TABS, parseView, type Group, type Tab } from "@/lib/nav";
-import { clips } from "@/lib/mock";
+import { useEpisode } from "@/lib/episode";
+import type { Clip } from "@/lib/domain";
 import { useClipParam } from "@/lib/useClip";
 
-const statusTone = { "Thành công": "ok", "Bị chặn": "err", "Nháp": "idle", "Sẵn sàng": "info", "Đang chạy": "info", "Lỗi": "err" } as const;
-const dot = { ok: "bg-ok", err: "bg-err", idle: "bg-subtle", info: "bg-accent" } as const;
+const statusTone: Record<Clip["status"], "ok" | "err" | "idle" | "info"> = { "Thành công": "ok", "Bị chặn": "err", "Nháp": "idle", "Sẵn sàng": "info", "Đang chạy": "info", "Lỗi": "err" };
+const dot: Record<"ok" | "err" | "idle" | "info", string> = { ok: "bg-ok", err: "bg-err", idle: "bg-subtle", info: "bg-accent" };
 
 /** Chọn clip đang làm: nút trước/sau và danh sách thả xuống kèm trạng thái. */
 function ClipPicker() {
+  const { clips } = useEpisode();
   const [clip, setClip] = useClipParam();
   const [open, setOpen] = useState(false);
   const idx = clips.findIndex((c) => c.id === clip);
   const cur = clips[idx];
+  if (!cur) return null; // tập chưa có clip nào
   const go = (d: number) => setClip(clips[Math.min(clips.length - 1, Math.max(0, idx + d))].id);
 
   return (

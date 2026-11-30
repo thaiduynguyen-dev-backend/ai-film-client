@@ -1,7 +1,11 @@
+"use client";
+
 import Link from "next/link";
 import { ArrowRight, Check, Lock, ListChecks } from "lucide-react";
 import { Badge, Btn, Card, Page, PageHeader, Avatar } from "@/components/ui";
-import { gates, type GateStatus } from "@/lib/mock";
+import type { GateStatus } from "@/lib/domain";
+import { useEpisode } from "@/lib/episode";
+import { useWorkspace } from "@/lib/workspace";
 
 const meta: Record<GateStatus, { t: string; tone: "ok" | "info" | "idle" | "warn" }> = {
   done: { t: "Đã duyệt", tone: "ok" },
@@ -11,9 +15,11 @@ const meta: Record<GateStatus, { t: string; tone: "ok" | "info" | "idle" | "warn
 };
 
 export default function Episode() {
+  const { gates } = useEpisode();
+  const { episode } = useWorkspace();
   return (
     <Page>
-      <PageHeader icon={ListChecks} help="page.episode" eyebrow="Tập T1" title="Tiến trình tập" desc="Mỗi bước có một cổng duyệt. Chưa qua cổng thì chưa sang được bước sau." />
+      <PageHeader icon={ListChecks} help="page.episode" eyebrow={`Tập ${episode}`} title="Tiến trình tập" desc="Mỗi bước có một cổng duyệt. Chưa qua cổng thì chưa sang được bước sau." />
       <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
         <ol className="relative">
           {gates.map((g, i) => {

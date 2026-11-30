@@ -1,13 +1,33 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { History, Pencil, Plus, Search, BookMarked } from "lucide-react";
 import { Btn, Page, PageHeader } from "@/components/ui";
-import { fixedInfo } from "@/lib/mock";
+import { useImportedScript, type ImportedScript } from "@/lib/scriptImport";
+import { useWorkspace, type Project } from "@/lib/workspace";
+
+type Group = { group: string; items: [string, string][] };
+
+/** Thông tin cố định lấy từ dự án và từ kịch bản đã nhập (META, khởi tạo nhân vật). Không còn dữ liệu mẫu. */
+function buildFixedInfo(project: Project, d?: ImportedScript): Group[] {
+  const items: [string, string][] = [["Tên phim", project.name], ["Tỉ lệ khung", project.ratio]];
+  if (project.note) items.push(["Mô tả", project.note]);
+  if (d) items.push(["Ngôn ngữ thoại", d.language], ["Mức nhạy cảm", d.level]);
+  const out: Group[] = [{ group: "Dự án", items }];
+  if (d) {
+    out.push({ group: `META của tập T${d.tap}`, items: Object.entries(d.meta) });
+    for (const [who, kv] of Object.entries(d.init ?? {})) out.push({ group: who === "chung" ? "Khởi tạo chung" : `Nhân vật ${who}`, items: Object.entries(kv) });
+  }
+  return out.filter((g) => g.items.length > 0);
+}
 
 export default function FixedInfo() {
   const [q, setQ] = useState("");
-  const [active, setActive] = useState(fixedInfo[0].group);
+  const { project } = useWorkspace();
+  const { stored } = useImportedScript();
+  const fixedInfo = useMemo(() => buildFixedInfo(project, stored?.data), [project, stored]);
+  const [active, setActive] = useState("");
+  const activeGroup = active || fixedInfo[0]?.group;
   const groups = fixedInfo
     .map((g) => ({ ...g, items: g.items.filter(([k, v]) => !q || (k + v).toLowerCase().includes(q.toLowerCase())) }))
     .filter((g) => g.items.length);
@@ -38,7 +58,7 @@ export default function FixedInfo() {
                 <a
                   href={`#${g.group}`}
                   onClick={() => setActive(g.group)}
-                  className={`flex items-center justify-between rounded-lg px-3 py-2 text-[13px] transition ${active === g.group ? "bg-accent/12 font-medium text-fg" : "text-muted hover:bg-surface-3/60 hover:text-fg"}`}
+                  className={`flex items-center justify-between rounded-lg px-3 py-2 text-[13px] transition ${activeGroup === g.group ? "bg-accent/12 font-medium text-fg" : "text-muted hover:bg-surface-3/60 hover:text-fg"}`}
                 >
                   {g.group}
                   <span className="text-[11px] tabular-nums text-subtle">{g.items.length}</span>

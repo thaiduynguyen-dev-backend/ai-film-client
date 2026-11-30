@@ -5,27 +5,44 @@ import { createPortal } from "react-dom";
 import { Plus } from "lucide-react";
 import { Btn } from "./ui";
 import { useToast } from "./Toast";
+import LogoField from "./LogoField";
+import { uploadAssetImage } from "@/lib/assetImages";
 import { useWorkspace, type Project } from "@/lib/workspace";
 
 /** Hộp thoại tạo dự án mới, dùng ở bộ chọn dự án và ở trang Tất cả dự án. */
 export default function NewProjectDialog({ open, onClose, onCreated }: { open: boolean; onClose: () => void; onCreated?: (p: Project) => void }) {
-  const { create } = useWorkspace();
+  const { create, update } = useWorkspace();
   const toast = useToast();
   const [name, setName] = useState("");
   const [ratio, setRatio] = useState<Project["ratio"]>("9:16");
   const [count, setCount] = useState(10);
   const [note, setNote] = useState("");
+  const [logoFile, setLogoFile] = useState<File | null>(null);
+  const [saving, setSaving] = useState(false);
 
   if (!open || typeof document === "undefined") return null;
 
-  const submit = (e: React.FormEvent) => {
+  const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim()) return;
+    if (!name.trim() || saving) return;
+    setSaving(true);
     const p = create({ name, ratio, episodeCount: count, note });
+    // Logo cần mã dự án nên tải lên sau khi tạo. Lỗi tải logo không làm mất dự án vừa tạo.
+    let logoNote = "";
+    if (logoFile) {
+      try {
+        const r = await uploadAssetImage(p.id, "Logo", logoFile);
+        update(p.id, { name: p.name, ratio: p.ratio, episodeCount: p.episodes.length, note: p.note, logoKey: r.key });
+      } catch (err) {
+        logoNote = ` Chưa tải được logo (${(err as Error).message}), thêm lại ở Sửa dự án.`;
+      }
+    }
     setName("");
     setNote("");
+    setLogoFile(null);
+    setSaving(false);
     onClose();
-    toast({ title: `Đã tạo dự án ${p.name}`, desc: `${p.episodes.length} tập, tỉ lệ ${p.ratio}. Bắt đầu bằng nhập kịch bản.` });
+    toast({ title: `Đã tạo dự án ${p.name}`, desc: `${p.episodes.length} tập, tỉ lệ ${p.ratio}. Bắt đầu bằng nhập kịch bản.${logoNote}`, tone: logoNote ? "warn" : "success" });
     onCreated?.(p);
   };
 
@@ -47,7 +64,7 @@ export default function NewProjectDialog({ open, onClose, onCreated }: { open: b
             autoFocus
             value={name}
             onChange={(e) => setName(e.target.value)}
-            placeholder="Ví dụ: Hào Môn Đảo Ngược"
+            placeholder="Tên phim"
             className="h-10 w-full rounded-lg border border-line-strong bg-surface-2 px-3 text-[14px] outline-none placeholder:text-subtle focus:border-accent"
           />
         </label>
@@ -73,6 +90,8 @@ export default function NewProjectDialog({ open, onClose, onCreated }: { open: b
           </label>
         </div>
 
+        <LogoField name={name} file={logoFile} removed={false} onPick={setLogoFile} onRemove={() => setLogoFile(null)} />
+
         <label className="mt-4 block">
           <span className="mb-1.5 block text-[13px] font-medium">Mô tả (tùy chọn)</span>
           <textarea
@@ -86,7 +105,7 @@ export default function NewProjectDialog({ open, onClose, onCreated }: { open: b
 
         <div className="mt-5 flex justify-end gap-2">
           <Btn type="button" onClick={onClose}>Hủy</Btn>
-          <Btn type="submit" variant="primary" icon={Plus} disabled={!name.trim()}>Tạo dự án</Btn>
+          <Btn type="submit" variant="primary" icon={Plus} disabled={!name.trim() || saving}>{saving ? "Đang tạo…" : "Tạo dự án"}</Btn>
         </div>
       </form>
     </div>,

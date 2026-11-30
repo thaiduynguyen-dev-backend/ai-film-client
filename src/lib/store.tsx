@@ -2,7 +2,7 @@
 
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from "react";
 import { initialFrames, initialPacks, shots, type Frame, type SizeClass } from "./shots";
-import { buildInitialVersions, changedBlocks, totalChars, type Outcome, type PromptVersion } from "./prompts";
+import { changedBlocks, totalChars, type Outcome, type PromptVersion } from "./prompts";
 
 type Store = {
   frames: Frame[];
@@ -28,7 +28,7 @@ const Ctx = createContext<Store | null>(null);
 export function ProjectProvider({ children }: { children: ReactNode }) {
   const [frames, setFrames] = useState<Frame[]>(initialFrames);
   const [packs, setPacks] = useState<Record<string, string[]>>(initialPacks);
-  const [versions, setVersions] = useState<Record<string, PromptVersion[]>>(buildInitialVersions);
+  const [versions, setVersions] = useState<Record<string, PromptVersion[]>>({});
   const seq = useRef(1);
 
   const toggleRef = useCallback((target: string, frameId: string) => {
@@ -80,7 +80,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
     const prev = list[list.length - 1];
     const v = (prev?.v ?? 0) + 1;
     const nv: PromptVersion = {
-      id: `${clip}-V${v}`, clip, v, createdAt: "vừa xong", author: "Lan", note, symptom,
+      id: `${clip}-V${v}`, clip, v, createdAt: "vừa xong", author: "Bạn", note, symptom,
       changed: prev ? changedBlocks(prev.blocks, blocks) : [], blocks: { ...blocks },
       checks: { errors: 0, warns: totalChars(blocks) > 14500 ? 1 : 0 }, outcome, active: true,
     };

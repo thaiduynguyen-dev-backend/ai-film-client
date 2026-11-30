@@ -3,12 +3,27 @@
 import { useState } from "react";
 import { Check, FileSpreadsheet, Plus, Scale } from "lucide-react";
 import { Badge, Btn, Card, Page, PageHeader, Segmented, Td, Th } from "@/components/ui";
-import { ledger, scriptRequest } from "@/lib/mock";
 import { useToast } from "@/components/Toast";
+import { useEpisode } from "@/lib/episode";
+
+/** Sổ chuẩn: mỗi dòng là một điều video thật cho thấy, nhập tay sau khi xem video. Chưa có dòng nào. */
+type LedgerRow = { ep: string; item: string; std: string; diff: boolean; known: "Rồi" | "Chưa" };
+const ledger: LedgerRow[] = [];
+
+/** Khung 6 khối của yêu cầu viết tập sau (khối 1–4 chốt sau khi có video thật). Nội dung để trống cho người dùng điền. */
+const REQUEST_BLOCKS: { n: number; title: string; state: "Nháp" | "Đã chốt"; body: string }[] = [
+  { n: 1, title: "Diễn biến tập N-1 theo video thật", state: "Nháp", body: "" },
+  { n: 2, title: "Trạng thái cuối tập N-1", state: "Nháp", body: "" },
+  { n: 3, title: "Đã ổn", state: "Nháp", body: "" },
+  { n: 4, title: "Cần đẩy", state: "Nháp", body: "" },
+  { n: 5, title: "Yêu cầu riêng", state: "Nháp", body: "" },
+  { n: 6, title: "Tham chiếu", state: "Nháp", body: "" },
+];
 
 export default function Ledger() {
   const [tab, setTab] = useState<"ledger" | "req">("ledger");
-  const [blocks, setBlocks] = useState(scriptRequest);
+  const { tap } = useEpisode();
+  const [blocks, setBlocks] = useState(REQUEST_BLOCKS);
   const toast = useToast();
   const first4 = blocks.slice(0, 4).every((b) => b.state === "Đã chốt");
   const toggle = (n: number) => {
@@ -33,7 +48,7 @@ export default function Ledger() {
           onChange={setTab}
           options={[
             { value: "ledger", label: "Sổ chuẩn", count: ledger.length },
-            { value: "req", label: "Yêu cầu kịch bản T2", count: blocks.filter((b) => b.state === "Đã chốt").length },
+            { value: "req", label: `Yêu cầu kịch bản T${(tap ?? 0) + 1}`, count: blocks.filter((b) => b.state === "Đã chốt").length },
           ]}
         />
         {tab === "ledger" && <Btn size="sm" icon={Plus}>Thêm dòng</Btn>}
@@ -46,6 +61,9 @@ export default function Ledger() {
               <tr><Th>Tập</Th><Th>Mục</Th><Th>Nội dung chuẩn theo video</Th><Th>Khác kịch bản gốc</Th><Th>Kịch bản đã biết</Th></tr>
             </thead>
             <tbody className="divide-y divide-line">
+              {ledger.length === 0 && (
+                <tr><td colSpan={5} className="px-5 py-10 text-center text-[13px] text-muted">Chưa có dòng nào. Sổ chuẩn ghi lại những gì video thật đã cho thấy, thêm sau khi clip chạy xong và bạn đã xem video.</td></tr>
+              )}
               {ledger.map((r) => (
                 <tr key={r.item} className="transition hover:bg-surface-2/50">
                   <Td className="text-muted">{r.ep}</Td>

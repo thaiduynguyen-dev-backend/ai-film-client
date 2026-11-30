@@ -1,124 +1,346 @@
 "use client";
 
-import { useState } from "react";
-import { AlertTriangle, Check, FileUp, MessageSquareQuote, Sparkles, Hand, ArrowRight, FileText } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { createPortal } from "react-dom";
+import {
+  AlertOctagon, AlertTriangle, ArrowRight, Check, ClipboardPaste, FileText, FileUp, Hand, Loader2, MessageSquareQuote, Sparkles, X,
+} from "lucide-react";
 import { Badge, Btn, Card, Page, PageHeader, Poster } from "@/components/ui";
-import { confirmItems } from "@/lib/mock";
 import { useToast } from "@/components/Toast";
+import { importScript, useImportedScript, type ImportRequest } from "@/lib/scriptImport";
+import { useWorkspace } from "@/lib/workspace";
 
-const meta: [string, string][] = [
-  ["kieu_mo_tap_sau", "LIEN_MACH"],
-  ["tham_chieu_khung_cuoi", "CO"],
-  ["diem_noi", "Dante đứng cạnh bàn, tờ giấy trong tay phải"],
-  ["tai_san_moi", "BacSiHart, HoaDonVienPhi"],
-  ["cho_phep_cham", "Nhẹ: chạm vai"],
-  ["gia_dinh", "Cửa mở vào trong"],
-];
+const beatNo = (id: string) => Number(id.replace(/\D/g, "")) || 0;
+/** "beat 1–2" hoặc "beat 3" từ danh sách mã beat */
+const beatRange = (ids: string[]) => {
+  const n = ids.map(beatNo);
+  return n.length > 1 ? `beat ${n[0]}–${n[n.length - 1]}` : `beat ${n[0]}`;
+};
 
-const beats = [
-  { n: 1, who: "Elena", text: "Elena quỳ cạnh giường, váy cưới rách.", dialog: "", touch: false, clip: "T1C01" },
-  { n: 2, who: "Dante", text: "Dante bước vào, đặt nhẫn lên bàn.", dialog: "You signed it. It is done.", touch: false, clip: "T1C01" },
-  { n: 3, who: "Dante", text: "Dante đặt tay lên vai Elena.", dialog: "", touch: true, clip: "T1C02" },
-  { n: 4, who: "Elena", text: "Elena ngẩng lên, nước mắt chảy.", dialog: "Then why are you here?", touch: false, clip: "T1C02" },
-];
-
-const newAssets = ["BacSiHart", "HoaDonVienPhi", "PhongNguTren"];
+const SAMPLE_TEXT = `=== TẬP 1: Tiêu đề tập ===
+[META]
+kieu_mo_tap_sau: LIEN_MACH
+tham_chieu_khung_cuoi: CO
+gia_dinh: khong
+...`;
 
 export default function Script() {
-  const [items, setItems] = useState(confirmItems);
-  const left = items.filter((i) => !i.done).length;
   const toast = useToast();
+  const router = useRouter();
+  const { project, episode } = useWorkspace();
+  const { stored, save, setAnswer, clear } = useImportedScript();
+  const [busy, setBusy] = useState<"" | "kbtap" | "xlsx" | "text">("");
+  const [error, setError] = useState("");
+  const [pasting, setPasting] = useState(false);
+  // File xlsx vừa chọn, giữ lại để đổi tập trong file mà không bắt chọn lại
+  const [lastFile, setLastFile] = useState<{ file: File; kind: "kbtap" | "xlsx" } | null>(null);
+  const mdInput = useRef<HTMLInputElement>(null);
+  const xlsxInput = useRef<HTMLInputElement>(null);
+
+  const data = stored?.data ?? null;
+  const answers = stored?.answers ?? {};
+  const left = data ? data.questions.filter((q) => !(answers[String(q.id)] ?? "").trim()).length : 0;
+
+  const run = async (req: ImportRequest, label: string) => {
+    setBusy(req.kind);
+    setError("");
+    try {
+      const d = await importScript(req);
+      save(d, label);
+      const e = d.check.errors;
+      toast({
+        title: `Đã đọc tập ${d.tap}${d.title ? `: ${d.title}` : ""}`,
+        desc: `${d.beats.length} beat · ${e} lỗi E · ${d.check.warnings} cảnh báo`,
+        tone: e ? "warn" : "success",
+      });
+      return true;
+    } catch (err) {
+      setError((err as Error).message);
+      return false;
+    } finally {
+      setBusy("");
+    }
+  };
+
+  const onFile = (kind: "kbtap" | "xlsx") => async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = ""; // cho phép chọn lại đúng file đó lần sau
+    if (!file) return;
+    setLastFile({ file, kind });
+    await run({ kind, file }, file.name);
+  };
+
+  // xlsx có nhiều tập: đổi tập thì đọc lại đúng file đã chọn
+  const switchTap = async (tap: number) => {
+    if (!lastFile) return;
+    await run({ kind: lastFile.kind, file: lastFile.file, tap }, lastFile.file.name);
+  };
+
+  const checkItems = data?.check.items ?? [];
 
   return (
     <Page>
       <PageHeader icon={FileText} help="tab.script"
         eyebrow="Bước 1 · Nhập và kiểm"
         title="Nhập kịch bản"
-        desc="Nhập file KB-TAP v1 hoặc xlsx. Tool đọc, kiểm và liệt kê những chỗ cần người xác nhận."
-        tag={<Badge tone="ok">0 lỗi E</Badge>}
-        actions={<><Btn icon={FileUp}>Nhập KB-TAP v1</Btn><Btn variant="primary" icon={FileUp}>Nhập xlsx</Btn></>}
+        desc="Nhập file KB-TAP v1, file xlsx hoặc dán thẳng văn bản. Tool đọc, kiểm và liệt kê những chỗ cần người xác nhận."
+        tag={
+          data ? (
+            <>
+              <Badge tone={data.check.errors ? "err" : "ok"}>{data.check.errors} lỗi E</Badge>
+              {data.check.warnings > 0 && <Badge tone="warn">{data.check.warnings} cảnh báo</Badge>}
+            </>
+          ) : undefined
+        }
+        actions={
+          <>
+            <Btn icon={ClipboardPaste} disabled={!!busy} onClick={() => setPasting(true)}>Dán văn bản</Btn>
+            <Btn icon={busy === "kbtap" ? Loader2 : FileUp} disabled={!!busy} onClick={() => mdInput.current?.click()}>{busy === "kbtap" ? "Đang đọc…" : "Nhập KB-TAP v1"}</Btn>
+            <Btn variant="primary" icon={busy === "xlsx" ? Loader2 : FileUp} disabled={!!busy} onClick={() => xlsxInput.current?.click()}>{busy === "xlsx" ? "Đang đọc…" : "Nhập xlsx"}</Btn>
+            <input ref={mdInput} type="file" accept=".md,.txt,text/markdown,text/plain" hidden onChange={onFile("kbtap")} />
+            <input ref={xlsxInput} type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden onChange={onFile("xlsx")} />
+          </>
+        }
       />
 
+      {error && (
+        <div role="alert" className="shake no-reveal mb-5 flex items-start gap-2.5 rounded-xl border border-err/30 bg-err/5 px-4 py-3 text-[13.5px]">
+          <AlertOctagon size={17} className="mt-0.5 shrink-0 text-err" />
+          <div className="flex-1"><span className="font-medium text-err">Không nhập được.</span> {error}</div>
+          <button onClick={() => setError("")} aria-label="Đóng" className="rounded-md p-1 text-subtle hover:text-fg"><X size={15} /></button>
+        </div>
+      )}
+
+      {stored && data ? (
+        <div className="mb-5 flex flex-wrap items-center gap-3 rounded-xl border border-ok/25 bg-ok/5 px-4 py-2.5 text-[13px]">
+          <Check size={15} className="text-ok" />
+          <span>Đang xem tập <b>T{data.tap}</b>{data.title ? ` "${data.title}"` : ""} từ <span className="font-mono text-[12px]">{stored.label}</span></span>
+          {data.taps.length > 1 && (
+            <label className="flex items-center gap-2 text-muted">
+              Tập trong file
+              <select
+                value={data.tap}
+                onChange={(e) => switchTap(Number(e.target.value))}
+                disabled={!!busy || !lastFile}
+                className="h-8 rounded-lg border border-line-strong bg-surface px-2 text-[13px] text-fg outline-none focus:border-accent"
+              >
+                {data.taps.map((t) => <option key={t} value={t}>T{t}</option>)}
+              </select>
+            </label>
+          )}
+          <button onClick={() => { clear(); setError(""); }} className="ml-auto text-xs text-subtle underline-offset-2 hover:text-accent hover:underline">Xóa kịch bản đã nhập</button>
+        </div>
+      ) : (
+        <div className="surface mb-5 flex flex-col items-center rounded-2xl px-8 py-14 text-center">
+          <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-accent/12 text-accent"><FileUp size={26} /></div>
+          <h2 className="mt-5 text-[20px] font-semibold tracking-tight">Chưa nhập kịch bản cho {project.name} · Tập {episode}</h2>
+          <p className="mt-2 max-w-[520px] text-[14px] text-muted">
+            Nhập file KB-TAP v1 (.md hoặc .txt), file xlsx có tab <span className="font-mono text-[12.5px]">Kịch bản T{"{N}"}</span>, hoặc dán thẳng văn bản. Tool đọc, kiểm bằng script của skill, rồi liệt kê beat, tài sản cần ảnh và các câu cần xác nhận.
+          </p>
+          <div className="mt-6 flex flex-wrap justify-center gap-2.5">
+            <Btn icon={ClipboardPaste} disabled={!!busy} onClick={() => setPasting(true)}>Dán văn bản</Btn>
+            <Btn icon={FileUp} disabled={!!busy} onClick={() => mdInput.current?.click()}>Nhập KB-TAP v1</Btn>
+            <Btn variant="primary" icon={FileUp} disabled={!!busy} onClick={() => xlsxInput.current?.click()}>Nhập xlsx</Btn>
+          </div>
+        </div>
+      )}
+
+      {data && (
       <div className="grid gap-5 xl:grid-cols-[1fr_380px]">
         <div className="space-y-5">
-          <Card title="META của tập T1" desc="Các trường bên dựng sử dụng">
+          <Card title={`META của tập T${data.tap}`} desc="Các trường bên dựng sử dụng">
             <div className="grid gap-px bg-line sm:grid-cols-2">
-              {meta.map(([k, v]) => (
-                <div key={k} className="bg-surface px-5 py-3.5">
+              {Object.entries(data.meta).map(([k, v]) => (
+                <div key={k} className="min-w-0 bg-surface px-5 py-3.5">
                   <div className="font-mono text-[11px] text-subtle">{k}</div>
-                  <div className="mt-1 text-[13.5px] font-medium">{v}</div>
+                  <div className="mt-1 break-words text-[13.5px] font-medium">{v || "—"}</div>
                 </div>
               ))}
             </div>
           </Card>
 
-          <Card title="Beat và gợi ý gộp clip" right={<Badge tone="info">Kiểu kết cuối tập: B</Badge>}>
+          {checkItems.length > 0 && (
+            <Card title="Kết quả kiểm" desc="E là lỗi phải sửa trước khi dựng, W là cảnh báo cần đọc và quyết" right={<Badge tone={data.check.errors ? "err" : "warn"}>{data.check.errors} E · {data.check.warnings} W</Badge>}>
+              <ul className="divide-y divide-line">
+                {[...checkItems].sort((a, b) => (a.level === b.level ? 0 : a.level === "E" ? -1 : 1)).map((it, i) => (
+                  <li key={i} className="flex items-start gap-3 px-5 py-3 text-[13.5px]">
+                    {it.level === "E" ? <AlertOctagon size={16} className="mt-0.5 shrink-0 text-err" /> : <AlertTriangle size={16} className="mt-0.5 shrink-0 text-warn" />}
+                    <div className="min-w-0 flex-1">
+                      <div>{it.msg}</div>
+                      <div className="mt-0.5 font-mono text-[11px] text-subtle">{it.where}</div>
+                    </div>
+                    <Badge tone={it.level === "E" ? "err" : "warn"}>{it.code}</Badge>
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          )}
+
+          <Card title="Beat và gợi ý gộp clip" right={<Badge tone="info">Kiểu kết cuối tập: {data.kieu_ket}</Badge>}>
             <ol className="px-5 pb-5">
-              {beats.map((b, i) => (
-                <li key={b.n} className="relative flex gap-4 pb-5 last:pb-0">
-                  {i < beats.length - 1 && <span className="absolute left-[15px] top-8 bottom-0 w-px bg-line-strong" />}
-                  <div className="relative z-10 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-line-strong bg-surface-2 text-xs font-semibold text-muted">{b.n}</div>
+              {data.beats.map((b, i) => (
+                <li key={b.id} className="relative flex gap-4 pb-5 last:pb-0">
+                  {i < data.beats.length - 1 && <span className="absolute left-[15px] top-8 bottom-0 w-px bg-line-strong" />}
+                  <div className="relative z-10 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-line-strong bg-surface-2 text-xs font-semibold text-muted">{beatNo(b.id)}</div>
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-[14px] font-medium">{b.text}</span>
-                      {b.touch && <Badge tone="warn"><Hand size={11} className="inline" /> Chạm người: cần bản nhẹ</Badge>}
-                      <span className="ml-auto font-mono text-[11px] text-subtle">→ {b.clip}</span>
+                      <span className="text-[14px] font-medium">{b.text || "(beat chỉ có thoại)"}</span>
+                      {b.contact && <Badge tone="warn"><Hand size={11} className="inline" /> Chạm người: cần bản nhẹ</Badge>}
+                      {b.clip && <span className="ml-auto font-mono text-[11px] text-subtle">→ {b.clip}</span>}
                     </div>
-                    {b.dialog && (
-                      <div className="mt-2 inline-flex items-start gap-2 rounded-lg bg-surface-2 px-3 py-2 text-[13px] ring-1 ring-inset ring-line">
+                    {b.dialogs.filter((d) => d.quote).map((d, k) => (
+                      <div key={k} className="mt-2 flex w-fit max-w-full items-start gap-2 rounded-lg bg-surface-2 px-3 py-2 text-[13px] ring-1 ring-inset ring-line">
                         <MessageSquareQuote size={14} className="mt-0.5 shrink-0 text-accent" />
-                        <span><span className="text-muted">{b.who}:</span> “{b.dialog}”</span>
+                        <span><span className="text-muted">{d.speaker}:</span> “{d.quote}”</span>
                       </div>
-                    )}
+                    ))}
                   </div>
                 </li>
               ))}
             </ol>
-            <div className="flex items-center gap-2 border-t border-line bg-surface-2/50 px-5 py-3 text-[13px] text-muted">
-              <Sparkles size={15} className="text-accent" />
-              Gợi ý: gộp beat 1–2 thành T1C01 (12 giây), beat 3–4 thành T1C02 (10 giây).
+            <div className="flex items-start gap-2 border-t border-line bg-surface-2/50 px-5 py-3 text-[13px] text-muted">
+              <Sparkles size={15} className="mt-0.5 shrink-0 text-accent" />
+              <span>
+                Gợi ý (ước tính, không phải số giây chốt):{" "}
+                {data.clips.map((c) => `gộp ${beatRange(c.beats)} thành ${c.clip} (${Math.round(c.seconds)} giây)`).join("; ")}.
+              </span>
             </div>
           </Card>
         </div>
 
         <div className="space-y-5">
-          <Card title="Tài sản mới / chưa có ảnh" right={<Badge tone="warn">{newAssets.length}</Badge>}>
-            <ul className="space-y-1 px-3 pb-3">
-              {newAssets.map((n) => (
-                <li key={n} className="flex items-center gap-3 rounded-lg px-2 py-2 hover:bg-surface-2">
-                  <Poster name={n} className="w-8" ratio="1:1" />
-                  <span className="flex-1 font-mono text-[13px]">{n}</span>
-                  <Badge tone="warn">Chưa có ảnh</Badge>
-                </li>
-              ))}
-            </ul>
+          <Card title="Tài sản mới / chưa có ảnh" right={<Badge tone="warn">{data.assets.length}</Badge>}>
+            {data.assets.length === 0 ? (
+              <p className="px-5 pb-4 text-[13px] text-muted">Không có tài sản mới nào cần làm ảnh.</p>
+            ) : (
+              <ul className="space-y-1 px-3 pb-3">
+                {data.assets.map((a) => (
+                  <li key={a.name} className="flex items-center gap-3 rounded-lg px-2 py-2 hover:bg-surface-2">
+                    <Poster name={a.name} className="w-8" ratio="1:1" />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate font-mono text-[13px]">{a.name}</span>
+                      {a.type && <span className="block text-[11px] text-subtle">{a.type}</span>}
+                    </span>
+                    <Badge tone="warn">Chưa có ảnh</Badge>
+                  </li>
+                ))}
+              </ul>
+            )}
           </Card>
 
           <Card title="CẦN XÁC NHẬN" desc="Chưa trả lời hết thì dừng, không tự bịa" right={left ? <Badge tone="warn">{left} chưa trả lời</Badge> : <Badge tone="ok">Hoàn tất</Badge>}>
-            <ul className="space-y-3 px-5 pb-4">
-              {items.map((it) => (
-                <li key={it.id} className={`rounded-xl border p-3.5 transition-colors duration-500 ${it.done ? "border-ok/25 bg-ok/5" : "border-warn/30 bg-warn/5"}`}>
-                  <div className="flex gap-2.5 text-[13.5px]">
-                    <span key={String(it.done)} className={`pop mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold ${it.done ? "bg-ok text-bg" : "bg-warn text-bg"}`}>
-                      {it.done ? <Check size={12} strokeWidth={3} /> : <AlertTriangle size={11} />}
-                    </span>
-                    <span>{it.q}</span>
-                  </div>
-                  <input
-                    value={it.a}
-                    placeholder="Nhập câu trả lời…"
-                    onChange={(e) => setItems((s) => s.map((x) => (x.id === it.id ? { ...x, a: e.target.value, done: e.target.value.trim() !== "" } : x)))}
-                    className="mt-2.5 h-9 w-full rounded-lg border border-line-strong bg-surface px-3 text-[13.5px] outline-none placeholder:text-subtle focus:border-accent"
-                  />
-                </li>
-              ))}
-            </ul>
+            {data.questions.length === 0 ? (
+              <p className="px-5 pb-4 text-[13px] text-muted">Không có câu hỏi nào cần xác nhận.</p>
+            ) : (
+              <ul className="space-y-3 px-5 pb-4">
+                {data.questions.map((q) => {
+                  const a = answers[String(q.id)] ?? "";
+                  const done = a.trim() !== "";
+                  return (
+                    <li key={q.id} className={`rounded-xl border p-3.5 transition-colors duration-500 ${done ? "border-ok/25 bg-ok/5" : "border-warn/30 bg-warn/5"}`}>
+                      <div className="flex gap-2.5 text-[13.5px]">
+                        <span key={String(done)} className={`pop mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold ${done ? "bg-ok text-bg" : "bg-warn text-bg"}`}>
+                          {done ? <Check size={12} strokeWidth={3} /> : <AlertTriangle size={11} />}
+                        </span>
+                        <span>{q.q}</span>
+                      </div>
+                      <input
+                        value={a}
+                        placeholder="Nhập câu trả lời…"
+                        onChange={(e) => setAnswer(q.id, e.target.value)}
+                        className="mt-2.5 h-9 w-full rounded-lg border border-line-strong bg-surface px-3 text-[13.5px] outline-none placeholder:text-subtle focus:border-accent"
+                      />
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
             <div className="border-t border-line p-4">
-              <Btn variant="primary" disabled={left > 0} className="w-full" icon={ArrowRight} onClick={() => toast({ title: "Đã qua cổng Nhập kịch bản", desc: "Chuyển sang bước Tài sản và duyệt ảnh." })}>Qua cổng: sang bước Tài sản</Btn>
+              <Btn variant="primary" disabled={left > 0 || data.check.errors > 0} className="w-full" icon={ArrowRight} onClick={() => { toast({ title: "Đã qua cổng Nhập kịch bản", desc: "Chuyển sang bước Tài sản và duyệt ảnh." }); router.push("/prepare/assets"); }}>Qua cổng Nhập kịch bản</Btn>
+              {data.check.errors > 0 && <p className="mt-2 text-center text-[12px] text-err">Còn {data.check.errors} lỗi E, sửa kịch bản rồi nhập lại.</p>}
             </div>
           </Card>
         </div>
       </div>
+
+      )}
+
+      <PasteDialog
+        open={pasting}
+        busy={busy === "text"}
+        onClose={() => setPasting(false)}
+        onSubmit={async (text) => {
+          const ok = await run({ kind: "text", text }, "văn bản đã dán");
+          if (ok) setPasting(false);
+        }}
+        error={error}
+      />
     </Page>
+  );
+}
+
+/** Hộp dán văn bản kịch bản (copy từ file, Google Docs hoặc chat rồi dán vào). */
+function PasteDialog({ open, busy, onClose, onSubmit, error }: {
+  open: boolean; busy: boolean; onClose: () => void; onSubmit: (text: string) => void; error: string;
+}) {
+  const [text, setText] = useState("");
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape" && !busy) onClose(); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, busy, onClose]);
+
+  if (!open || typeof document === "undefined") return null;
+
+  const fromClipboard = async () => {
+    try { setText(await navigator.clipboard.readText()); } catch { /* trình duyệt chặn: người dùng dán tay bằng Ctrl+V */ }
+  };
+
+  return createPortal(
+    <div className="overlay-in fixed inset-0 z-[80] flex items-start justify-center bg-[rgb(10_12_24/0.45)] px-4 pt-[8vh] backdrop-blur-sm" onMouseDown={() => !busy && onClose()}>
+      <div
+        role="dialog"
+        aria-label="Dán văn bản kịch bản"
+        onMouseDown={(e) => e.stopPropagation()}
+        className="palette-in w-full max-w-[720px] rounded-2xl border border-line-strong bg-surface p-5 shadow-[0_40px_90px_-30px_rgb(10_12_24/0.6)]"
+      >
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <h3 className="text-[16px] font-semibold">Dán văn bản kịch bản</h3>
+            <p className="mt-1 text-[13px] text-muted">Copy cả tập theo định dạng KB-TAP v1 rồi dán vào ô dưới. Bắt đầu bằng dòng <span className="font-mono text-[12px]">=== TẬP N: Tiêu đề ===</span>.</p>
+          </div>
+          <button onClick={onClose} disabled={busy} aria-label="Đóng" className="rounded-lg p-1.5 text-subtle transition hover:bg-surface-3 hover:text-fg"><X size={16} /></button>
+        </div>
+
+        <textarea
+          autoFocus
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => { if ((e.ctrlKey || e.metaKey) && e.key === "Enter" && text.trim() && !busy) onSubmit(text); }}
+          spellCheck={false}
+          rows={16}
+          placeholder={SAMPLE_TEXT}
+          className="mt-4 w-full resize-y rounded-xl border border-line-strong bg-bg/60 p-3.5 font-mono text-[12.5px] leading-[1.65] outline-none placeholder:text-subtle focus:border-accent"
+        />
+        <div className="mt-1 flex items-center justify-between text-[11.5px] text-subtle">
+          <span>{text.length.toLocaleString("vi-VN")} ký tự</span>
+          <span>Ctrl + Enter để đọc</span>
+        </div>
+
+        {error && <p role="alert" className="mt-3 rounded-lg bg-err/5 px-3 py-2 text-[13px] text-err ring-1 ring-inset ring-err/25">{error}</p>}
+
+        <div className="mt-4 flex items-center justify-between gap-2">
+          <Btn size="sm" icon={ClipboardPaste} onClick={fromClipboard} disabled={busy}>Lấy từ clipboard</Btn>
+          <div className="flex gap-2">
+            <Btn onClick={onClose} disabled={busy}>Hủy</Btn>
+            <Btn variant="primary" icon={busy ? Loader2 : FileUp} disabled={busy || !text.trim()} onClick={() => onSubmit(text)}>{busy ? "Đang đọc…" : "Đọc và kiểm"}</Btn>
+          </div>
+        </div>
+      </div>
+    </div>,
+    document.body,
   );
 }

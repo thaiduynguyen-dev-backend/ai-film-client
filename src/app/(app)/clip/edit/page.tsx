@@ -14,10 +14,12 @@ import Hint from "@/components/Hint";
 import { VideoDialog } from "@/components/ClipPlayer";
 import { SHOT_COLORS, blockColor } from "@/lib/palette";
 import { parseView } from "@/lib/nav";
-import { BLOCKS, blockBudget, clips as initial, project, type Clip } from "@/lib/mock";
-import { shots as allShots, videoOf } from "@/lib/shots";
+import { BLOCKS, LIMITS, blockBudget, type Clip } from "@/lib/domain";
+import { useEpisode } from "@/lib/episode";
+import { useWorkspace } from "@/lib/workspace";
+import { videoOf, type Shot } from "@/lib/shots";
 import { ARK_MODELS, costOf, usd, wordCount } from "@/lib/ark";
-import { MULTI_BLOCK_OK, SYMPTOMS, changedBlocks, composeBlocks } from "@/lib/prompts";
+import { MULTI_BLOCK_OK, SYMPTOMS, changedBlocks } from "@/lib/prompts";
 import { useProject } from "@/lib/store";
 import { useClipParam } from "@/lib/useClip";
 
@@ -26,7 +28,14 @@ const riskTone = { "Thấp": "ok", "Trung bình": "warn", "Cao": "err" } as cons
 const fmt = (n: number) => n.toLocaleString("vi-VN");
 const hueOf = blockColor;
 
-export default function Clips() {
+export default function ClipsPage() {
+  const { clips, shots } = useEpisode();
+  if (clips.length === 0) return null; // cổng chặn trang này khi chưa nhập kịch bản
+  return <ClipsEditor key={clips.map((c) => c.id + (c.blocks.TIMELINE?.length ?? 0)).join()} initial={clips} allShots={shots} />;
+}
+
+function ClipsEditor({ initial, allShots }: { initial: Clip[]; allShots: Shot[] }) {
+  const { project } = useWorkspace();
   const { versions, saveVersion } = useProject();
   // Prompt trong trình soạn bắt đầu từ phiên bản đang dùng của từng clip
   const [list, setList] = useState<Clip[]>(() =>
@@ -44,14 +53,14 @@ export default function Clips() {
   const [watch, setWatch] = useState(false);
   const [tab, setTab] = useState<"check" | "refs" | "send">("check");
   const view = parseView(useSearchParams().get("view"));
-  const clip = list.find((c) => c.id === id)!;
+  const clip = list.find((c) => c.id === id) ?? list[0];
   const toast = useToast();
 
   const lens = useMemo(() => BLOCKS.map((b) => clip.blocks[b]?.length ?? 0), [clip]);
   const total = lens.reduce((a, b) => a + b, 0);
   const words = useMemo(() => wordCount(BLOCKS.map((b) => clip.blocks[b] ?? "").join(" ")), [clip]);
-  const over = total > project.charLimit;
-  const nearly = total > project.charTarget;
+  const over = total > LIMITS.charLimit;
+  const nearly = total > LIMITS.charTarget;
   const errors = clip.checks.filter((c) => c.level === "ERROR");
   const warns = clip.checks.filter((c) => c.level === "WARN");
   const parent = clip.dependsOn ? list.find((c) => c.id === clip.dependsOn) : undefined;
@@ -66,12 +75,9 @@ export default function Clips() {
   const dirty = latest ? changedBlocks(latest.blocks, clip.blocks) : [];
   const multiOk = symptom === MULTI_BLOCK_OK;
 
-  const lightVersion = () => {
-    const blocks = composeBlocks(clip.id, { dialog: "light", verb: "coldly presses", negatives: "full", medical: "monitor" });
-    const nv = saveVersion(clip.id, blocks, "Áp cả bộ bản nhẹ cùng lúc: thoại ngắn lạnh, hành động nhẹ, bỏ chi tiết y tế, từ ngữ nhẹ.", MULTI_BLOCK_OK);
-    setList((s) => s.map((c) => (c.id === id ? { ...c, blocks, versions: nv.v, risk: "Trung bình" } : c)));
-    toast({ title: `Đã tạo bản nhẹ ${nv.id}`, desc: "Áp cả bộ nhẹ cùng lúc. Bản cũ vẫn được giữ trong Thư viện prompt.", tone: "info" });
-  };
+  // Bản nhẹ (áp cả bộ làm nhẹ cùng lúc) cần viết lại prompt; tool chưa tự sinh. Sửa các khối rồi lưu phiên bản mới.
+  const lightVersion = () =>
+    toast({ title: "Bản nhẹ cần viết lại prompt", desc: "Tool không tự sinh prompt. Sửa các khối theo hướng nhẹ hơn (thoại, hành động, hình ảnh, từ ngữ) rồi lưu phiên bản mới.", tone: "warn" });
 
   const confirmSave = () => {
     const nv = saveVersion(clip.id, clip.blocks, note.trim() || "Cập nhật prompt.", symptom || undefined);
@@ -82,23 +88,13 @@ export default function Clips() {
     toast({ title: `Đã lưu ${nv.id}`, desc: `${nv.changed.length} khối đã đổi so với V${nv.v - 1}. Xem trong Thư viện prompt.` });
   };
 
-  // Mock luồng gửi: vào hàng đợi, chạy, rồi hoàn tất. Nối API thật sau.
+  // Gửi lên BytePlus: backend chưa có route gửi clip, nên không giả vờ chạy hay đổi trạng thái clip.
   const send = (opts?: { draft: boolean }) => {
-    const cid = id;
-    if (opts?.draft) {
-      // Bản thử (draft 480p): không đổi trạng thái clip, không tạo phiên bản
-      toast({ title: `${cid} bản thử đã vào hàng đợi`, desc: "Draft 480p, tính phí theo giá 480p. Duyệt xong mới chạy bản chính.", tone: "info" });
-      setTimeout(() => toast({ title: `${cid} bản thử hoàn tất`, desc: "Xem ở Hàng đợi API. Clip vẫn ở trạng thái cũ." }), 2600);
-      return;
-    }
-    // Mỗi lần gửi API gắn với đúng một phiên bản: có thay đổi chưa lưu thì tự lưu trước khi gửi
-    if (dirty.length > 0) saveVersion(cid, clip.blocks, "Tự lưu trước khi gửi API.", undefined, "Đang chạy");
-    setList((s) => s.map((c) => (c.id === cid ? { ...c, status: "Đang chạy" } : c)));
-    toast({ title: `${cid} đã vào hàng đợi`, desc: "Gửi tới BytePlus ModelArk. Video và khung cuối sẽ được tải về storage riêng khi xong.", tone: "info" });
-    setTimeout(() => {
-      setList((s) => s.map((c) => (c.id === cid ? { ...c, status: "Thành công" } : c)));
-      toast({ title: `${cid} hoàn tất`, desc: "Đã tải video và khung cuối về storage riêng." });
-    }, 3800);
+    toast({
+      title: opts?.draft ? "Chưa gửi được bản thử" : "Chưa gửi được clip",
+      desc: "Chức năng gửi lên BytePlus chưa nối với backend. Prompt và thông số bạn chọn vẫn được giữ trên trang.",
+      tone: "warn",
+    });
   };
 
   const recheck = () =>
@@ -181,16 +177,16 @@ export default function Clips() {
             <div className="flex items-baseline justify-between">
               <div className="text-[13px] font-medium">Ngân sách ký tự</div>
               <div className={`font-mono text-sm tabular-nums ${over ? "text-err" : nearly ? "text-warn" : "text-fg"}`}>
-                {fmt(total)} <span className="text-subtle">/ {fmt(project.charLimit)}</span>
+                {fmt(total)} <span className="text-subtle">/ {fmt(LIMITS.charLimit)}</span>
               </div>
             </div>
             <div className="relative mt-3 h-3 overflow-hidden rounded-full bg-surface-3">
-              <div className="flex h-full" style={{ width: `${Math.min(100, (total / project.charLimit) * 100)}%` }}>
+              <div className="flex h-full" style={{ width: `${Math.min(100, (total / LIMITS.charLimit) * 100)}%` }}>
                 {lens.map((l, i) => (
                   <div key={i} className="h-full border-r border-bg/60 transition-all" style={{ width: `${(l / Math.max(total, 1)) * 100}%`, background: hueOf(i) }} title={`${BLOCKS[i]}: ${fmt(l)}`} />
                 ))}
               </div>
-              <div className="absolute inset-y-0 w-px bg-warn/80" style={{ left: `${(project.charTarget / project.charLimit) * 100}%` }} title="Mục tiêu 14.500" />
+              <div className="absolute inset-y-0 w-px bg-warn/80" style={{ left: `${(LIMITS.charTarget / LIMITS.charLimit) * 100}%` }} title="Mục tiêu 14.500" />
             </div>
             <div className="mt-3 flex flex-wrap gap-x-3 gap-y-1">
               {BLOCKS.map((b, i) => (
@@ -199,7 +195,7 @@ export default function Clips() {
                 </button>
               ))}
             </div>
-            {over && <p className="mt-2 text-xs text-err">Vượt giới hạn {fmt(project.charLimit)} ký tự. Cắt theo thứ tự ở Phụ lục A, không cắt Lighting, HARD RULES, CAST RULES.</p>}
+            {over && <p className="mt-2 text-xs text-err">Vượt giới hạn {fmt(LIMITS.charLimit)} ký tự. Cắt theo thứ tự ở Phụ lục A, không cắt Lighting, HARD RULES, CAST RULES.</p>}
           </div>
 
           {/* Blocks */}

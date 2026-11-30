@@ -5,36 +5,54 @@ import { createPortal } from "react-dom";
 import { AlertTriangle, Save, Trash2 } from "lucide-react";
 import { Btn } from "./ui";
 import { useToast } from "./Toast";
+import LogoField from "./LogoField";
+import { uploadAssetImage } from "@/lib/assetImages";
 import { episodeSummary } from "@/lib/portfolio";
+import { useAllImports } from "@/lib/scriptImport";
 import { useWorkspace, type Project } from "@/lib/workspace";
 
 function Form({ project, onClose }: { project: Project; onClose: () => void }) {
   const { update, remove, isBase } = useWorkspace();
+  const imports = useAllImports();
   const toast = useToast();
   const [name, setName] = useState(project.name);
   const [ratio, setRatio] = useState<Project["ratio"]>(project.ratio);
   const [count, setCount] = useState(project.episodes.length);
   const [note, setNote] = useState(project.note ?? "");
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [logoFile, setLogoFile] = useState<File | null>(null);
+  const [logoRemoved, setLogoRemoved] = useState(false);
+  const [saving, setSaving] = useState(false);
 
   // Không cho giảm số tập xuống dưới tập đã có dữ liệu
-  const used = project.episodes.map((ep, i) => (episodeSummary(project, ep).state !== "todo" ? i + 1 : 0));
+  const used = project.episodes.map((ep, i) => (episodeSummary(project, ep, imports).state !== "todo" ? i + 1 : 0));
   const minEp = Math.max(1, ...used);
   const countOk = Number.isFinite(count) && count >= minEp && count <= 60;
   const canSave = name.trim().length > 0 && countOk;
   const base = isBase(project.id);
 
-  const submit = (e: React.FormEvent) => {
+  const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!canSave) return;
-    update(project.id, { name, ratio, episodeCount: count, note });
+    if (!canSave || saving) return;
+    setSaving(true);
+    // Logo: tải ảnh mới lên R2 trước, rồi mới lưu thông tin (lỗi tải thì giữ nguyên hộp để thử lại)
+    let logoKey: string | null | undefined;
+    try {
+      if (logoFile) logoKey = (await uploadAssetImage(project.id, "Logo", logoFile)).key;
+      else if (logoRemoved) logoKey = null;
+    } catch (err) {
+      toast({ title: "Không tải được logo", desc: (err as Error).message, tone: "error" });
+      setSaving(false);
+      return;
+    }
+    update(project.id, { name, ratio, episodeCount: count, note, logoKey });
     toast({ title: "Đã lưu thông tin dự án", desc: `${name.trim()} · ${count} tập · ${ratio}` });
     onClose();
   };
 
   const doDelete = () => {
     if (remove(project.id)) {
-      toast({ title: `Đã xóa dự án ${project.name}`, desc: "Dự án đang chọn chuyển về Reverse.", tone: "warn" });
+      toast({ title: `Đã xóa dự án ${project.name}`, desc: "Kịch bản đã nhập của dự án cũng bị xóa.", tone: "warn" });
       onClose();
     }
   };
@@ -89,6 +107,8 @@ function Form({ project, onClose }: { project: Project; onClose: () => void }) {
           </p>
         ) : null}
 
+        <LogoField name={name} currentKey={project.logoKey} file={logoFile} removed={logoRemoved} onPick={(f) => { setLogoFile(f); if (f) setLogoRemoved(false); }} onRemove={() => setLogoRemoved(true)} />
+
         <label className="mt-4 block">
           <span className="mb-1.5 block text-[13px] font-medium">Mô tả (tùy chọn)</span>
           <textarea
@@ -127,7 +147,7 @@ function Form({ project, onClose }: { project: Project; onClose: () => void }) {
 
         <div className="mt-5 flex justify-end gap-2">
           <Btn type="button" onClick={onClose}>Hủy</Btn>
-          <Btn type="submit" variant="primary" icon={Save} disabled={!canSave}>Lưu thay đổi</Btn>
+          <Btn type="submit" variant="primary" icon={Save} disabled={!canSave || saving}>{saving ? "Đang lưu…" : "Lưu thay đổi"}</Btn>
         </div>
       </form>
     </div>

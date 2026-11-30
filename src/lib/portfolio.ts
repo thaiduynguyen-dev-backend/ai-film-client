@@ -1,13 +1,13 @@
 /* Số liệu tổng hợp theo dự án và tập, dùng cho trang "Tất cả dự án".
-   Hiện chỉ Reverse · T1 có dữ liệu mẫu (lấy từ các dữ liệu mock khác); còn lại là chưa bắt đầu. */
-import { assets, clips, gates } from "./mock";
-import { initialTasks } from "./shots";
+   Tính từ kịch bản đã nhập (lib/scriptImport.ts). Tập chưa nhập kịch bản thì là "Chưa bắt đầu". */
+import { deriveEpisode } from "./episode";
+import type { Stored } from "./scriptImport";
 import type { Project } from "./workspace";
 
 export type EpisodeSummary = {
   ep: string;
   state: "active" | "todo" | "done";
-  progress: number;            // 0-100, theo số cổng duyệt đã qua
+  progress: number;            // 0-100, theo số cổng đã qua
   stepLabel: string;           // bước hiện tại
   clips: number;
   done: number;
@@ -17,52 +17,44 @@ export type EpisodeSummary = {
   updated: string;
 };
 
-
-/** Số liệu mẫu để xem bố cục trang Tất cả dự án khi có nhiều phim. Chưa có dữ liệu chi tiết phía sau. */
-const SAMPLE: Record<string, Record<string, Partial<EpisodeSummary>>> = {
-  "hao-mon": {
-    T1: { state: "done", progress: 100, stepLabel: "Hoàn tất", clips: 9, done: 9, cost: 24.6, todos: 0, updated: "2 ngày trước" },
-    T2: { state: "active", progress: 60, stepLabel: "Chạy clip", clips: 8, done: 4, cost: 11.2, todos: 2, updated: "hôm qua" },
-    T3: { state: "active", progress: 20, stepLabel: "Duyệt ảnh", clips: 0, done: 0, cost: 0.9, todos: 1, updated: "3 giờ trước" },
-  },
-  "me-cung": {
-    T1: { state: "active", progress: 45, stepLabel: "Soạn prompt", clips: 6, done: 2, blocked: 1, cost: 6.3, todos: 3, updated: "1 giờ trước" },
-  },
+/** Thời điểm tương đối: "5 phút trước". Đặt ở module (không trong component) vì dùng giờ hiện tại. */
+export const ago = (t: number) => {
+  const m = Math.max(0, Math.round((Date.now() - t) / 60000));
+  if (m < 1) return "vừa xong";
+  if (m < 60) return `${m} phút trước`;
+  const h = Math.round(m / 60);
+  return h < 24 ? `${h} giờ trước` : `${Math.round(h / 24)} ngày trước`;
 };
 
-export function episodeSummary(project: Project, ep: string): EpisodeSummary {
-  const sample = SAMPLE[project.id]?.[ep];
-  if (sample) return { ep, state: "todo", progress: 0, stepLabel: "Chưa bắt đầu", clips: 0, done: 0, blocked: 0, todos: 0, cost: 0, updated: "—", ...sample };
-  if (project.id !== "reverse" || ep !== "T1") {
-    return { ep, state: "todo", progress: 0, stepLabel: "Chưa bắt đầu", clips: 0, done: 0, blocked: 0, todos: 0, cost: 0, updated: "—" };
-  }
-  const doneGates = gates.filter((g) => g.status === "done").length;
-  const active = gates.find((g) => g.status === "active");
-  const pendingImages = assets.filter((a) => a.status !== "Đã duyệt").length;
-  const pendingFrames = 1;
-  const blocked = clips.filter((c) => c.status === "Bị chặn").length;
+export function episodeSummary(project: Project, ep: string, imports: Record<string, Stored>): EpisodeSummary {
+  const stored = imports[`${project.id}:${ep}`];
+  if (!stored) return { ep, state: "todo", progress: 0, stepLabel: "Chưa nhập kịch bản", clips: 0, done: 0, blocked: 0, todos: 0, cost: 0, updated: "—" };
+  const d = deriveEpisode(stored, project.ratio);
+  const active = d.gates.find((g) => g.status === "active");
+  const pendingImages = d.assets.length - d.imagesApproved;
   return {
-    ep, state: "active",
-    progress: Math.round((doneGates / gates.length) * 100),
-    stepLabel: active?.label ?? "Đang làm",
-    clips: clips.length,
-    done: clips.filter((c) => c.status === "Thành công").length,
-    blocked,
-    todos: (pendingImages > 0 ? 1 : 0) + pendingFrames + blocked + 1, // ảnh chờ duyệt, khung cuối, clip bị chặn, câu hỏi xác nhận
-    cost: initialTasks.filter((t) => t.status !== "cancelled").reduce((a, t) => a + t.cost, 0),
-    updated: "10 phút trước",
+    ep,
+    state: d.progress >= d.gates.length ? "done" : "active",
+    progress: Math.round((d.progress / d.gates.length) * 100),
+    stepLabel: active?.label ?? "Hoàn tất",
+    clips: d.clips.length,
+    done: d.clips.filter((c) => c.status === "Thành công").length,
+    blocked: d.clips.filter((c) => c.status === "Bị chặn").length,
+    todos: (d.questionsLeft > 0 ? 1 : 0) + (pendingImages > 0 ? 1 : 0),
+    cost: 0,
+    updated: ago(stored.at),
   };
 }
 
-export function projectSummary(project: Project) {
-  const eps = project.episodes.map((ep) => episodeSummary(project, ep));
+export function projectSummary(project: Project, imports: Record<string, Stored>) {
+  const eps = project.episodes.map((ep) => episodeSummary(project, ep, imports));
   const started = eps.filter((e) => e.state !== "todo").length;
   const active = eps.filter((e) => e.state === "active").length;
   return {
     eps,
     started,
     active,
-    progress: Math.round(eps.reduce((a, e) => a + e.progress, 0) / eps.length),
+    progress: Math.round(eps.reduce((a, e) => a + e.progress, 0) / Math.max(1, eps.length)),
     todos: eps.reduce((a, e) => a + e.todos, 0),
     cost: eps.reduce((a, e) => a + e.cost, 0),
     clips: eps.reduce((a, e) => a + e.clips, 0),
@@ -71,9 +63,20 @@ export function projectSummary(project: Project) {
 
 /** Việc cần người xử lý, gộp từ mọi dự án (hộp thư chung ở trang Tất cả dự án). */
 export type InboxItem = { id: string; project: string; ep: string; text: string; sub: string; href: string; tone: "warn" | "err" | "info" };
-export const inbox: InboxItem[] = [
-  { id: "i1", project: "reverse", ep: "T1", text: "Duyệt 4 ảnh còn lại", sub: "Chặn viết prompt video cho tập này", href: "/prepare/assets", tone: "warn" },
-  { id: "i2", project: "reverse", ep: "T1", text: "Xác nhận khung cuối T1C02", sub: "Mở khóa clip T1C03", href: "/clip/confirm?clip=T1C02", tone: "warn" },
-  { id: "i3", project: "reverse", ep: "T1", text: "T1C05 bị chặn kiểm duyệt", sub: "Áp cả bộ bản nhẹ cùng lúc", href: "/clip/edit?clip=T1C05&view=prompt", tone: "err" },
-  { id: "i4", project: "reverse", ep: "T1", text: "Trả lời 1 mục CẦN XÁC NHẬN", sub: "Kết tập: ĐIỂM NỐI", href: "/prepare/script", tone: "info" },
-];
+
+export function buildInbox(projects: Project[], imports: Record<string, Stored>): InboxItem[] {
+  const out: InboxItem[] = [];
+  for (const p of projects) {
+    for (const ep of p.episodes) {
+      const stored = imports[`${p.id}:${ep}`];
+      if (!stored) continue;
+      const d = deriveEpisode(stored, p.ratio);
+      const e = stored.data.check.errors;
+      if (e > 0) out.push({ id: `${p.id}:${ep}:e`, project: p.id, ep, text: `Kịch bản ${ep} còn ${e} lỗi E`, sub: "Sửa kịch bản rồi nhập lại", href: "/prepare/script", tone: "err" });
+      if (d.questionsLeft > 0) out.push({ id: `${p.id}:${ep}:q`, project: p.id, ep, text: `Trả lời ${d.questionsLeft} mục CẦN XÁC NHẬN`, sub: `Kịch bản ${ep}`, href: "/prepare/script", tone: "info" });
+      const pending = d.assets.length - d.imagesApproved;
+      if (pending > 0) out.push({ id: `${p.id}:${ep}:a`, project: p.id, ep, text: `Duyệt ${pending} ảnh còn lại`, sub: "Chặn viết prompt video cho tập này", href: "/prepare/assets", tone: "warn" });
+    }
+  }
+  return out;
+}

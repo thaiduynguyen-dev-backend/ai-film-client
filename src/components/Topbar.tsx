@@ -68,7 +68,7 @@ export default function Topbar() {
         <div className="hidden items-center gap-2 rounded-lg border border-line bg-surface px-3 py-1.5 text-[12.5px] sm:flex" title="Tổng tiền các lần gọi API đã chạy xong, tính từ token thật. Không phải số dư tài khoản BytePlus.">
           <Wallet size={14} className="text-accent" />
           <span className="text-subtle">Đã tiêu</span>
-          <span className="font-medium tabular-nums">$18,40</span>
+          <span className="font-medium tabular-nums">$0,00</span>
         </div>
 
         <button onClick={toggle} className="group flex h-9 w-9 items-center justify-center rounded-lg border border-line bg-surface text-muted transition hover:text-fg active:scale-90" aria-label="Đổi giao diện sáng/tối">

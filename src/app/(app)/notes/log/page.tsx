@@ -1,9 +1,18 @@
+"use client";
+
 import { CheckCircle2, CircleDashed, Plus, ScrollText } from "lucide-react";
 import { Badge, Btn, Card, Page, PageHeader, Td, Th } from "@/components/ui";
-import { logRows } from "@/lib/mock";
 import { MODEL_LIST } from "@/lib/ark";
+import { useEpisode } from "@/lib/episode";
+
+/** Nhật ký các lần chạy: mỗi lần gửi clip một dòng. Chưa có lần chạy nào. */
+type LogRow = { n: number; clip: string; result: string; err: string; fix: string; hyp: string };
+const logRows: LogRow[] = [];
 
 export default function Log() {
+  const { gates, ready } = useEpisode();
+  const doneLabels = gates.filter((g) => g.status === "done").map((g) => g.label);
+  const active = gates.find((g) => g.status === "active");
   return (
     <Page>
       <PageHeader icon={ScrollText} help="tab.log"
@@ -17,10 +26,8 @@ export default function Log() {
         <Card title="Tình hình hiện tại" desc="Tự cập nhật sau mỗi lần giao">
           <dl className="space-y-4 px-5 pb-5 text-[13.5px]">
             {[
-              ["Phiên bản file", "Reverse_v3"],
-              ["Đã xong", "Nhập kịch bản, tài sản, T1C01"],
-              ["Đang chờ", "Duyệt 4 ảnh; xác nhận Khung cuối thật T1C02"],
-              ["Việc tiếp theo", "Áp bản nhẹ cho T1C02, chạy T1C03"],
+              ["Đã xong", ready ? (doneLabels.join(", ") || "Chưa có bước nào") : "Chưa nhập kịch bản"],
+              ["Đang chờ", active ? `${active.label}${active.at ? `: ${active.at}` : ""}` : "—"],
             ].map(([k, v]) => (
               <div key={k}><dt className="text-[11px] font-medium uppercase tracking-wider text-subtle">{k}</dt><dd className="mt-0.5">{v}</dd></div>
             ))}
@@ -31,6 +38,9 @@ export default function Log() {
           <table className="w-full text-[13.5px]">
             <thead><tr><Th>Lần</Th><Th>Clip</Th><Th>Kết quả</Th><Th>Lỗi</Th><Th>Cách sửa</Th><Th>Giả thuyết</Th></tr></thead>
             <tbody className="divide-y divide-line">
+              {logRows.length === 0 && (
+                <tr><td colSpan={6} className="px-5 py-10 text-center text-[13px] text-muted">Chưa có lần chạy nào. Mỗi lần gửi clip lên API sẽ có một dòng ở đây.</td></tr>
+              )}
               {logRows.map((r, i) => (
                 <tr key={r.n} className="reveal transition hover:bg-surface-2/50" style={{ "--i": i + 3 } as React.CSSProperties}>
                   <Td className="tabular-nums text-subtle">{r.n}</Td>

@@ -6,9 +6,9 @@ import { Badge, Poster } from "./ui";
 import VideoFrame from "./VideoFrame";
 import FrameThumb, { EmptyFrame } from "./FrameThumb";
 import { buildLinks, fmtT, type Link as ChainLink } from "@/lib/continuity";
-import { SCREEN_LABEL, SIZE_CLASS_LABEL, shots as allShots, videoOf, type Shot } from "@/lib/shots";
-import { clips } from "@/lib/mock";
+import { SCREEN_LABEL, SIZE_CLASS_LABEL, videoOf, type Shot } from "@/lib/shots";
 import { useProject } from "@/lib/store";
+import { useEpisode } from "@/lib/episode";
 
 function LinkPill({ link, label }: { link: ChainLink; label?: string }) {
   const err = link.issues.filter((i) => i.level === "error");
@@ -41,8 +41,9 @@ function LinkPill({ link, label }: { link: ChainLink; label?: string }) {
 
 export default function ShotBoard({ clipId }: { clipId: string }) {
   const { frames, packs } = useProject();
+  const { clips, shots: epShots } = useEpisode();
   const clip = clips.find((c) => c.id === clipId);
-  const list = allShots.filter((s) => s.clip === clipId);
+  const list = epShots.filter((s) => s.clip === clipId);
   const links = buildLinks(frames);
   const hasVideo = clip?.status === "Thành công";
   const incoming = links.find((l) => l.cross && l.to.id === list[0]?.id);

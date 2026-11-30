@@ -6,13 +6,35 @@ import { Badge, Btn, Card, Page, PageHeader, Poster } from "@/components/ui";
 import VideoFrame from "@/components/VideoFrame";
 import { videoOf } from "@/lib/shots";
 import { useToast } from "@/components/Toast";
-import { clips } from "@/lib/mock";
+import { useEpisode } from "@/lib/episode";
 
 export default function Assemble() {
-  const [picked, setPicked] = useState<Record<string, number>>(Object.fromEntries(clips.map((c) => [c.id, c.versions])));
-  const [cur, setCur] = useState(clips[0].id);
+  const { clips } = useEpisode();
+  const [picked, setPicked] = useState<Record<string, number>>(() => Object.fromEntries(clips.map((c) => [c.id, c.versions])));
+  const [cur, setCur] = useState(() => clips[0]?.id ?? "");
   const [playing, setPlaying] = useState(false);
   const toast = useToast();
+
+  // Chưa có clip nào có video thật: chưa ghép được. Hiện thứ tự clip dự kiến thay vì trình phát giả.
+  if (!clips.some((c) => videoOf(c.id))) {
+    const planned = clips.reduce((sum, c) => sum + c.dur, 0);
+    return (
+      <Page>
+        <PageHeader icon={Film} help="nav.assemble"
+          eyebrow="Bước cuối"
+          title="Ghép tập và xuất"
+          desc="Sắp xếp clip, chọn phiên bản đã duyệt, ghép cắt cứng bằng FFmpeg. Video xuất luôn sạch, không burn-in phụ đề."
+        />
+        <div className="surface rounded-2xl px-8 py-12 text-center">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-accent/12 text-accent"><Film size={26} /></div>
+          <h2 className="mt-5 text-[20px] font-semibold tracking-tight">Chưa có video nào để ghép</h2>
+          <p className="mx-auto mt-2 max-w-[520px] text-[14px] text-muted">
+            Clip chạy xong và được duyệt thì mới ghép được. Thứ tự clip dự kiến của tập: {clips.map((c) => c.id).join(" → ")} (khoảng {planned} giây).
+          </p>
+        </div>
+      </Page>
+    );
+  }
 
   const ready = clips.every((c) => c.status === "Thành công");
   const total = clips.reduce((s, c) => s + c.dur, 0);

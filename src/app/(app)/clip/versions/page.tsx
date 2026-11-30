@@ -9,7 +9,7 @@ import {
 import { Badge, Bar, Btn, Segmented, type Tone } from "@/components/ui";
 import FrameThumb from "@/components/FrameThumb";
 import { useToast } from "@/components/Toast";
-import { BLOCKS } from "@/lib/mock";
+import { BLOCKS } from "@/lib/domain";
 import {
   MULTI_BLOCK_OK, PROMPT_LIMIT, PROMPT_TARGET, changedBlocks, diffLines, fullText, totalChars,
   type Outcome, type PromptVersion,
@@ -333,10 +333,29 @@ function PromptsInner() {
   );
 }
 
+/** Chưa có phiên bản prompt nào của clip: hiện hướng dẫn thay vì giả vờ có lịch sử. */
+function PromptsGate() {
+  const { versions } = useProject();
+  const [clipId] = useClipParam();
+  if ((versions[clipId] ?? []).length === 0) {
+    return (
+      <div className="mx-auto flex min-h-[55vh] w-full max-w-[560px] flex-col items-center justify-center px-8 text-center">
+        <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-accent/12 text-accent"><History size={26} /></div>
+        <h2 className="mt-5 text-[20px] font-semibold tracking-tight">{clipId || "Clip"} chưa có phiên bản prompt nào</h2>
+        <p className="mt-2 text-[14px] text-muted">
+          Phiên bản được tạo khi bạn soạn prompt ở tab Soạn rồi bấm Lưu phiên bản. Mỗi lần gửi API gắn với đúng một phiên bản, bản cũ luôn được giữ.
+        </p>
+        <Link href={`/clip/edit${clipId ? `?clip=${clipId}` : ""}`} className="mt-5"><Btn variant="primary">Mở tab Soạn</Btn></Link>
+      </div>
+    );
+  }
+  return <PromptsInner />;
+}
+
 export default function PromptsPage() {
   return (
     <Suspense fallback={null}>
-      <PromptsInner />
+      <PromptsGate />
     </Suspense>
   );
 }

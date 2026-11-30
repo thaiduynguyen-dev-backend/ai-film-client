@@ -6,7 +6,7 @@ import { Download, LockOpen, ScanEye, TriangleAlert, ScanFace } from "lucide-rea
 import { Badge, Btn, Page, PageHeader, Poster } from "@/components/ui";
 import { ClipPlayer } from "@/components/ClipPlayer";
 import { videoOf } from "@/lib/shots";
-import { frames as initial, type Frame } from "@/lib/mock";
+import type { Frame } from "@/lib/domain";
 import { useToast } from "@/components/Toast";
 import { useClipParam } from "@/lib/useClip";
 
@@ -51,7 +51,8 @@ const Hand = ({ v }: { v: string }) =>
   v === "?" ? <Badge tone="warn" dot={false}>Chưa rõ</Badge> : v === "Trống" ? <span className="text-subtle">Trống</span> : <span className="font-medium">{v}</span>;
 
 export default function FinalFrames() {
-  const [list, setList] = useState(initial);
+  // Khung cuối thật do người duyệt xác nhận sau khi xem video của clip. Chưa có video nên chưa có mục nào.
+  const [list, setList] = useState<Frame[]>([]);
   const toast = useToast();
   const [clipId] = useClipParam();
   const mine = list.filter((f) => f.clip === clipId);

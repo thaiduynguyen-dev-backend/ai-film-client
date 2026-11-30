@@ -12,9 +12,9 @@ export type NavItem = { href: string; label: string; hint: string; icon: LucideI
 
 export const NAV: NavItem[] = [
   { href: "/", label: "Tổng quan", hint: "Tình hình dự án này", icon: LayoutDashboard, prefix: "/", help: "nav.overview" },
-  { href: "/prepare/script", label: "Chuẩn bị", hint: "Kịch bản, ảnh, giọng", icon: FileText, prefix: "/prepare", badge: "5", help: "nav.prepare" },
-  { href: "/clip/edit", label: "Clip", hint: "Soạn, shot, khung hình", icon: Clapperboard, prefix: "/clip", badge: "3", help: "nav.clip" },
-  { href: "/continuity", label: "Chuỗi nối", hint: "Các clip nối với nhau", icon: Waypoints, prefix: "/continuity", badge: "2", help: "nav.continuity" },
+  { href: "/prepare/script", label: "Chuẩn bị", hint: "Kịch bản, ảnh, giọng", icon: FileText, prefix: "/prepare", help: "nav.prepare" },
+  { href: "/clip/edit", label: "Clip", hint: "Soạn, shot, khung hình", icon: Clapperboard, prefix: "/clip", help: "nav.clip" },
+  { href: "/continuity", label: "Chuỗi nối", hint: "Các clip nối với nhau", icon: Waypoints, prefix: "/continuity", help: "nav.continuity" },
   { href: "/assemble", label: "Ghép và xuất", hint: "Dựng ra phim cuối", icon: Film, prefix: "/assemble", help: "nav.assemble" },
   { href: "/queue", label: "Hàng đợi API", hint: "Theo dõi lệnh gửi BytePlus", icon: Activity, prefix: "/queue", help: "nav.queue" },
   { href: "/notes/ledger", label: "Sổ chuẩn", hint: "Video thật, yêu cầu tập sau", icon: Scale, prefix: "/notes", help: "nav.notes" },

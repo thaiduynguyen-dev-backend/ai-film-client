@@ -37,7 +37,7 @@ function Preview() {
         <span className="flex h-7 w-7 items-center justify-center rounded-full bg-emerald-50 text-emerald-600"><Check size={15} strokeWidth={3} /></span>
         <div className="leading-tight">
           <div className="text-[12px] font-semibold text-slate-800">Last frame confirmed</div>
-          <div className="text-[11px] text-slate-500">T1C02 · unlocks T1C03</div>
+          <div className="text-[11px] text-slate-500">Clip 2 · unlocks clip 3</div>
         </div>
       </div>
 
