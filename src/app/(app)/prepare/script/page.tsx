@@ -29,7 +29,7 @@ export default function Script() {
   const toast = useToast();
   const router = useRouter();
   const { project, episode } = useWorkspace();
-  const { stored, save, setAnswer, clear } = useImportedScript();
+  const { stored, save, setAnswer, setAckErrors, clear } = useImportedScript();
   const [busy, setBusy] = useState<"" | "kbtap" | "xlsx" | "text">("");
   const [error, setError] = useState("");
   const [pasting, setPasting] = useState(false);
@@ -40,6 +40,8 @@ export default function Script() {
 
   const data = stored?.data ?? null;
   const answers = stored?.answers ?? {};
+  const skewed = !!data && !!data.fileSkill && !!data.toolSkill && data.fileSkill !== data.toolSkill;
+  const ack = !!stored?.ackErrors;
   const left = data ? data.questions.filter((q) => !(answers[String(q.id)] ?? "").trim()).length : 0;
 
   const run = async (req: ImportRequest, label: string) => {
@@ -162,6 +164,15 @@ export default function Script() {
 
           {checkItems.length > 0 && (
             <Card title="Kết quả kiểm" desc="E là lỗi phải sửa trước khi dựng, W là cảnh báo cần đọc và quyết" right={<Badge tone={data.check.errors ? "err" : "warn"}>{data.check.errors} E · {data.check.warnings} W</Badge>}>
+              {skewed && data.check.errors > 0 && (
+                <div className="mx-5 mb-3 rounded-lg border border-warn/30 bg-warn/10 px-4 py-3 text-[13px] leading-relaxed text-warn">
+                  <b className="font-semibold">File này do skill kịch bản bản {data.fileSkill} ghi{data.fileCheck ? `, tự kiểm trong file: ${data.fileCheck}` : ""}.</b>{" "}
+                  Tool đang kiểm bằng bản {data.toolSkill}, nên các mã hoặc quy tắc mới hơn bị báo lỗi (ví dụ mã thoại không có trong 8 mã của bản {data.toolSkill}). Nếu bạn tin kết quả của bản {data.fileSkill}, có thể bấm “Vẫn tiếp tục”. Muốn kiểm đúng thì cập nhật bộ skill của tool lên bản {data.fileSkill}.
+                  <div className="mt-2">
+                    <Btn size="sm" variant={ack ? "ghost" : "secondary"} onClick={() => setAckErrors(!ack)}>{ack ? "Bỏ chọn vẫn tiếp tục" : "Vẫn tiếp tục dù có lỗi"}</Btn>
+                  </div>
+                </div>
+              )}
               <ul className="divide-y divide-line">
                 {[...checkItems].sort((a, b) => (a.level === b.level ? 0 : a.level === "E" ? -1 : 1)).map((it, i) => (
                   <li key={i} className="flex items-start gap-3 px-5 py-3 text-[13.5px]">
@@ -257,8 +268,9 @@ export default function Script() {
               </ul>
             )}
             <div className="border-t border-line p-4">
-              <Btn variant="primary" disabled={left > 0 || data.check.errors > 0} className="w-full" icon={ArrowRight} onClick={() => { toast({ title: "Đã qua cổng Nhập kịch bản", desc: "Chuyển sang bước Tài sản và duyệt ảnh." }); router.push("/prepare/assets"); }}>Qua cổng Nhập kịch bản</Btn>
-              {data.check.errors > 0 && <p className="mt-2 text-center text-[12px] text-err">Còn {data.check.errors} lỗi E, sửa kịch bản rồi nhập lại.</p>}
+              <Btn variant="primary" disabled={left > 0 || (data.check.errors > 0 && !(skewed && ack))} className="w-full" icon={ArrowRight} onClick={() => { toast({ title: "Đã qua cổng Nhập kịch bản", desc: "Chuyển sang bước Tài sản và duyệt ảnh." }); router.push("/prepare/assets"); }}>Qua cổng Nhập kịch bản</Btn>
+              {data.check.errors > 0 && !(skewed && ack) && <p className="mt-2 text-center text-[12px] text-err">Còn {data.check.errors} lỗi E, {skewed ? "sửa kịch bản hoặc chọn “Vẫn tiếp tục” ở phần Kết quả kiểm." : "sửa kịch bản rồi nhập lại."}</p>}
+              {data.check.errors > 0 && skewed && ack && <p className="mt-2 text-center text-[12px] text-warn">Đang bỏ qua {data.check.errors} lỗi E do lệch bản skill ({data.fileSkill} và {data.toolSkill}).</p>}
             </div>
           </Card>
         </div>

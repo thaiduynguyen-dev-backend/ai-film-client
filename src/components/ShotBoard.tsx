@@ -45,7 +45,7 @@ export default function ShotBoard({ clipId }: { clipId: string }) {
   const clip = clips.find((c) => c.id === clipId);
   const list = epShots.filter((s) => s.clip === clipId);
   const links = buildLinks(frames);
-  const hasVideo = clip?.status === "Thành công";
+  const hasVideo = !!clip && !!videoOf(clip.id);
   const incoming = links.find((l) => l.cross && l.to.id === list[0]?.id);
   const outgoing = links.find((l) => l.cross && l.from.id === list[list.length - 1]?.id);
 

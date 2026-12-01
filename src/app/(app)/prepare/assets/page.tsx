@@ -1,13 +1,14 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { AlertOctagon, Check, Loader2, Mic, Pause, Play, RotateCcw, ShieldAlert, Upload, X, Images } from "lucide-react";
+import { AlertOctagon, Check, Loader2, Mic, RotateCcw, ShieldAlert, Upload, X, Images } from "lucide-react";
 import { Badge, Btn, Card, Page, PageHeader, Segmented } from "@/components/ui";
 import type { Asset } from "@/lib/domain";
 import { useEpisode } from "@/lib/episode";
 import { useImportedScript } from "@/lib/scriptImport";
 import { useToast } from "@/components/Toast";
-import { checkImage, uploadAssetImage, useAssetUrl } from "@/lib/assetImages";
+import { checkAudio, checkImage, uploadAssetAudio, uploadAssetImage, useAssetUrl } from "@/lib/assetImages";
+import type { Voice } from "@/lib/domain";
 import { useWorkspace } from "@/lib/workspace";
 import { useHealth } from "@/lib/health";
 
@@ -21,26 +22,19 @@ function AssetImage({ image, name }: { image: NonNullable<Asset["image"]>; name:
 }
 const types = ["Tất cả", "Nhân vật", "Trang phục", "Đạo cụ", "Giấy tờ", "Địa điểm"] as const;
 
-function Wave({ seed, playing }: { seed: number; playing: boolean }) {
-  return (
-    <div className="flex h-9 flex-1 items-center gap-[3px]">
-      {Array.from({ length: 38 }, (_, i) => {
-        const h = 22 + ((i * 37 + seed * 11) % 70);
-        return (
-          <span
-            key={i}
-            className="w-[3px] rounded-full bg-accent/70"
-            style={{ height: `${h}%`, animation: playing ? `wave ${0.6 + (i % 5) * 0.12}s ease-in-out infinite` : undefined, opacity: playing ? 1 : 0.55 }}
-          />
-        );
-      })}
-    </div>
+/** Nghe thử audio giọng đã tải lên R2 (link ký có hạn). */
+function VoiceAudio({ file }: { file: NonNullable<Voice["file"]> }) {
+  const url = useAssetUrl(file.key);
+  return url ? (
+    <audio controls preload="none" src={url} className="h-9 w-full" />
+  ) : (
+    <div className="shimmer h-9 w-full rounded-full bg-surface-3" aria-label="Đang tải audio" />
   );
 }
 
 export default function Assets() {
   const { assets: list, voices } = useEpisode();
-  const { setAssetStatus, setAssetImage } = useImportedScript();
+  const { setAssetStatus, setAssetImage, setVoiceFile } = useImportedScript();
   const { project } = useWorkspace();
   const fileInput = useRef<HTMLInputElement>(null);
   const singleInput = useRef<HTMLInputElement>(null);
@@ -52,7 +46,10 @@ export default function Assets() {
   const blockReason = failed ? "không kết nối được backend" : r2Missing ? "server chưa cấu hình R2" : "";
   const [filter, setFilter] = useState<(typeof types)[number]>("Tất cả");
   const [sel, setSel] = useState<string[]>([]);
-  const [playing, setPlaying] = useState<string | null>(null);
+  const audioInput = useRef<HTMLInputElement>(null);
+  const singleAudio = useRef<HTMLInputElement>(null);
+  const [audioTarget, setAudioTarget] = useState<Voice | null>(null);
+  const [audioBusy, setAudioBusy] = useState(false);
   const toast = useToast();
 
   const shown = list.filter((a) => filter === "Tất cả" || a.type === filter);
@@ -104,6 +101,36 @@ export default function Assets() {
   };
   /** Tải một ảnh (tên file bất kỳ) cho đúng thẻ đã bấm */
   const pickFor = (a: Asset) => { setSingleTarget(a); singleInput.current?.click(); };
+  /** Tải audio giọng: khớp theo tên file với tên giọng (MaraVoice.mp3 vào MaraVoice). Có thể chọn nhiều file. */
+  const onAudio = async (files: File[], forced?: Voice) => {
+    if (files.length === 0) return;
+    setAudioBusy(true);
+    const byName = new Map(voices.map((v) => [v.name.toLowerCase(), v]));
+    let ok = 0;
+    const problems: string[] = [];
+    for (const f of files) {
+      const base = f.name.replace(/\.[^.]+$/, "");
+      let target = forced ?? byName.get(base.toLowerCase());
+      if (!target && files.length === 1 && voices.length === 1) target = voices[0];
+      if (!target) { problems.push(`${f.name}: tên file không khớp giọng nào (dùng nút Tải lên ở từng dòng để chọn file bất kỳ)`); continue; }
+      const why = checkAudio(f);
+      if (why) { problems.push(`${f.name}: ${why}`); continue; }
+      try {
+        const r = await uploadAssetAudio(project.id, target.name, f);
+        setVoiceFile(target.name, { key: r.key, fileName: f.name });
+        ok++;
+      } catch (e) {
+        problems.push(`${f.name}: ${(e as Error).message}`);
+      }
+    }
+    setAudioBusy(false);
+    toast({
+      title: ok ? `Đã tải ${ok} audio lên` : "Không tải được audio nào",
+      desc: problems.length ? `${problems.length} file bị bỏ: ${problems.slice(0, 2).join("; ")}${problems.length > 2 ? "…" : ""}` : "Bấm nút phát để nghe thử.",
+      tone: problems.length ? (ok ? "warn" : "error") : "success",
+    });
+  };
+  const pickAudioFor = (v: Voice) => { setAudioTarget(v); singleAudio.current?.click(); };
   const toggle = (id: string) => setSel((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
   const tooMany = sel.length > 10;
   const pending = list.filter((a) => a.status !== "Đã duyệt").length;
@@ -239,10 +266,16 @@ export default function Assets() {
 
       {/* Voices */}
       <div className="mt-8">
-        <Card title="Voice tham chiếu" desc="Audio tạo ngoài tool (ElevenLabs), đặt tên <Ten>Voice. Không có bước duyệt giọng." right={<Btn size="sm" icon={Upload}>Tải audio lên</Btn>}>
+        <Card title="Voice tham chiếu" desc="Audio tạo ngoài tool (ElevenLabs), đặt tên <Ten>Voice. Không có bước duyệt giọng." right={
+          <>
+            <Btn size="sm" icon={audioBusy ? Loader2 : Upload} disabled={audioBusy || voices.length === 0 || !!blockReason} title={blockReason ? `Chưa tải được: ${blockReason}` : "Chọn nhiều file, khớp theo tên (MaraVoice.mp3 vào MaraVoice)"} onClick={() => audioInput.current?.click()}>{audioBusy ? "Đang tải..." : "Tải audio lên"}</Btn>
+            <input ref={audioInput} type="file" accept=".wav,.mp3,audio/wav,audio/mpeg" multiple className="hidden" onChange={(e) => { const f = Array.from(e.target.files ?? []); e.target.value = ""; void onAudio(f); }} />
+            <input ref={singleAudio} type="file" accept=".wav,.mp3,audio/wav,audio/mpeg" className="hidden" onChange={(e) => { const f = Array.from(e.target.files ?? []); e.target.value = ""; if (audioTarget) void onAudio(f, audioTarget); }} />
+          </>
+        }>
           {voices.length === 0 && <p className="px-5 pb-4 text-[13px] text-muted">Chưa có nhân vật nào trong kịch bản nên chưa có giọng cần tạo.</p>}
           <ul className="divide-y divide-line">
-            {voices.map((v, i) => (
+            {voices.map((v) => (
               <li key={v.name} className="flex flex-wrap items-center gap-4 px-5 py-3.5">
                 <div className="flex min-w-[200px] items-center gap-3">
                   <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-accent/10 text-accent"><Mic size={16} /></div>
@@ -252,20 +285,17 @@ export default function Assets() {
                   </div>
                 </div>
                 <p className="min-w-[220px] flex-1 text-[13px] text-muted">{v.desc || "Mô tả giọng: nhờ skill dựng phim viết, tạo ngoài tool (ElevenLabs), đặt tên " + v.name + "."}</p>
-                {v.state === "Đã tạo" ? (
-                  <div className="flex w-72 items-center gap-3">
-                    <button
-                      onClick={() => setPlaying(playing === v.name ? null : v.name)}
-                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-accent text-accent-ink transition hover:brightness-110"
-                      aria-label="Phát thử"
-                    >
-                      {playing === v.name ? <Pause size={14} fill="currentColor" /> : <Play size={14} fill="currentColor" className="ml-0.5" />}
-                    </button>
-                    <Wave seed={i + 2} playing={playing === v.name} />
-                  </div>
-                ) : (
-                  <div className="w-72 text-[13px] text-subtle">Chưa có audio</div>
-                )}
+                <div className="flex w-80 items-center gap-2">
+                  {v.file ? (
+                    <div className="min-w-0 flex-1">
+                      <VoiceAudio file={v.file} />
+                      <div className="mt-0.5 truncate text-[11px] text-subtle" title={v.file.fileName}>{v.file.fileName}</div>
+                    </div>
+                  ) : (
+                    <div className="flex-1 text-[13px] text-subtle">Chưa có audio</div>
+                  )}
+                  <Btn size="sm" variant={v.file ? "ghost" : "secondary"} icon={Upload} disabled={audioBusy || !!blockReason} title={blockReason ? `Chưa tải được: ${blockReason}` : "Chọn file WAV hoặc MP3 bất kỳ cho giọng này"} onClick={() => pickAudioFor(v)}>{v.file ? "Đổi" : "Tải lên"}</Btn>
+                </div>
                 <Badge tone={v.state === "Đã tạo" ? "ok" : "idle"}>{v.state}</Badge>
               </li>
             ))}

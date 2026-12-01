@@ -1,7 +1,6 @@
 "use client";
 
 import { MARKER_COLORS } from "@/lib/palette";
-import { useState } from "react";
 import { Download, LockOpen, ScanEye, TriangleAlert, ScanFace } from "lucide-react";
 import { Badge, Btn, Page, PageHeader, Poster } from "@/components/ui";
 import { ClipPlayer } from "@/components/ClipPlayer";
@@ -9,6 +8,8 @@ import { videoOf } from "@/lib/shots";
 import type { Frame } from "@/lib/domain";
 import { useToast } from "@/components/Toast";
 import { useClipParam } from "@/lib/useClip";
+import { useEpisode } from "@/lib/episode";
+import { useRuns } from "@/lib/runs";
 
 function parse(pos: string): [number, number] {
   const m = pos.replace(/[()−]/g, (c) => (c === "−" ? "-" : "")).split(",").map(Number);
@@ -51,13 +52,15 @@ const Hand = ({ v }: { v: string }) =>
   v === "?" ? <Badge tone="warn" dot={false}>Chưa rõ</Badge> : v === "Trống" ? <span className="text-subtle">Trống</span> : <span className="font-medium">{v}</span>;
 
 export default function FinalFrames() {
-  // Khung cuối thật do người duyệt xác nhận sau khi xem video của clip. Chưa có video nên chưa có mục nào.
-  const [list, setList] = useState<Frame[]>([]);
+  // Khung cuối do người duyệt xác nhận sau khi xem video của clip (hiện là video mô phỏng, chưa có dữ liệu vị trí nhân vật)
+  const { clips } = useEpisode();
+  const runs = useRuns();
   const toast = useToast();
   const [clipId] = useClipParam();
+  const list: Frame[] = clips.filter((c) => c.run?.videoUrl).map((c) => ({ clip: c.id, confirmed: !!c.run?.fullConfirmed, rows: [] }));
   const mine = list.filter((f) => f.clip === clipId);
   const confirm = (clip: string) => {
-    setList((s) => s.map((f) => (f.clip === clip ? { ...f, confirmed: true } : f)));
+    runs.confirm(clip);
     toast({ title: `Đã xác nhận KhungCuoi${clip}`, desc: "Clip phụ thuộc đã được mở khóa để gửi lên API." });
   };
 
@@ -97,6 +100,7 @@ export default function FinalFrames() {
               <div className="min-w-0">
                 <div className="mb-2 text-[11px] font-medium uppercase tracking-wider text-subtle">Trạng thái từng nhân vật</div>
                 <div className="space-y-2">
+                  {f.rows.length === 0 && <p className="rounded-xl border border-dashed border-line-strong p-3.5 text-[12.5px] text-subtle">Chế độ mô phỏng: chưa có dữ liệu vị trí từng nhân vật. Bản thật sẽ lấy từ khung cuối của video và đối chiếu với START STATE của clip sau.</p>}
                   {f.rows.map((r) => (
                     <div key={r.who} className="rounded-xl border border-line bg-surface-2/50 p-3.5">
                       <div className="flex items-center gap-2">

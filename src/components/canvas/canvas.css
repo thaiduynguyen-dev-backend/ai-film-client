@@ -1,0 +1,58 @@
+/* Giao diện React Flow theo bảng màu của tool (tự đổi theo sáng/tối). */
+.rf-theme.react-flow {
+  --xy-background-color: transparent;
+  --xy-edge-label-color: var(--muted);
+  --xy-connectionline-stroke: var(--accent);
+  background: var(--bg);
+}
+.rf-theme .react-flow__node { cursor: grab; }
+.rf-theme .react-flow__node:active { cursor: grabbing; }
+.rf-theme .react-flow__edge-path { transition: opacity 0.2s, stroke 0.2s; }
+.rf-theme .react-flow__edge.selected .react-flow__edge-path { stroke: var(--accent) !important; stroke-width: 2.4 !important; }
+.rf-theme .react-flow__handle { transition: transform 0.15s; }
+.rf-theme .react-flow__handle:hover { transform: scale(1.5) translate(0, 0); }
+
+.rf-theme .react-flow__controls {
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: var(--shadow);
+}
+.rf-theme .react-flow__controls-button {
+  background: var(--surface);
+  color: var(--fg);
+  border-bottom: 1px solid var(--line);
+  width: 30px;
+  height: 30px;
+}
+.rf-theme .react-flow__controls-button:hover { background: var(--surface-3); }
+.rf-theme .react-flow__controls-button svg { fill: currentColor; max-width: 13px; max-height: 13px; }
+
+.rf-theme .rf-minimap {
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+.rf-theme .react-flow__attribution { background: transparent; color: var(--subtle); font-size: 10px; }
+.rf-theme .react-flow__attribution a { color: var(--subtle); }
+
+.rf-theme .rf-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  align-items: center;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  color: var(--muted);
+  font-size: 11.5px;
+  backdrop-filter: blur(6px);
+  pointer-events: none;
+}
+.rf-line { display: inline-block; width: 22px; height: 0; border-top: 2px solid var(--subtle); }
+.rf-line-ok { border-top-color: color-mix(in srgb, var(--ok) 60%, var(--subtle)); }
+.rf-line-dash { border-top-style: dashed; }
+.rf-line-next { border-top-color: var(--accent-2); }

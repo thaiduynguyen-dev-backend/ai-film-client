@@ -3,7 +3,8 @@
 import { useMemo } from "react";
 import { LIMITS, type Asset, type Clip, type Gate, type Voice } from "./domain";
 import { useImportedScript, type Stored } from "./scriptImport";
-import type { Shot, SizeClass } from "./shots";
+import { clipRunOf, useRuns, type Run } from "./runs";
+import { syncRunData, type Shot, type SizeClass } from "./shots";
 import { useWorkspace } from "./workspace";
 
 /* =====================================================================
@@ -48,7 +49,7 @@ const assetType = (name: string, hint: string, characters: string[]): Asset["typ
   return "Đạo cụ";
 };
 
-export function deriveEpisode(stored: Stored | null, ratio: string): EpisodeData {
+export function deriveEpisode(stored: Stored | null, ratio: string, runs: Record<string, Run[]> = {}, now = 0): EpisodeData {
   if (!stored) return EMPTY;
   const d = stored.data;
   const characters = d.characters ?? [];
@@ -80,6 +81,15 @@ export function deriveEpisode(stored: Stored | null, ratio: string): EpisodeData
       dependsOn: i > 0 ? d.clips[i - 1].clip : undefined,
     };
   });
+
+  // ---- Kết quả chạy (mô phỏng): trạng thái, số lần chạy và video của từng clip
+  for (const c of clips) {
+    const r = clipRunOf(runs[c.id], now);
+    if (!r) continue;
+    c.run = r;
+    c.versions = r.count;
+    c.status = r.status === "running" ? "Đang chạy" : r.fullDone ? "Thành công" : "Nháp";
+  }
 
   // ---- Prompt đã có (từ tab "Prompt video"): thay số liệu ước lượng bằng số liệu thật của prompt
   const shots: Shot[] = [];
@@ -128,7 +138,9 @@ export function deriveEpisode(stored: Stored | null, ratio: string): EpisodeData
   // ---- Giọng: mỗi nhân vật một giọng tham chiếu (tạo ngoài tool, ví dụ ElevenLabs)
   const voices: Voice[] = characters.map((c) => {
     const plan = d.voicePlans?.find((v) => v.who === c);
-    return { name: plan?.name || `${c}Voice`, who: c, desc: plan?.desc ?? "", state: "Chưa tạo" };
+    const name = plan?.name || `${c}Voice`;
+    const file = stored.voiceFiles?.[name];
+    return { name, who: c, desc: plan?.desc ?? "", state: file ? "Đã tạo" : "Chưa tạo", file };
   });
 
   // ---- Các cổng
@@ -141,8 +153,8 @@ export function deriveEpisode(stored: Stored | null, ratio: string): EpisodeData
     { key: "images", label: "Duyệt ảnh", href: "/prepare/assets", done: approved === assets.length, note: `${approved}/${assets.length} ảnh đã duyệt` },
     { key: "voice", label: "Giọng", href: "/prepare/assets", done: voices.length === 0, note: `0/${voices.length} giọng đã tạo` },
     { key: "prompt", label: "Viết prompt", href: "/clip/edit", done: (d.prompts?.length ?? 0) >= clips.length && clips.length > 0, note: d.prompts?.length ? `${d.prompts.length}/${clips.length} clip đã có prompt` : "" },
-    { key: "run", label: "Chạy", href: "/clip/edit", done: false, note: "" },
-    { key: "feedback", label: "Feedback", href: "/clip/confirm", done: false, note: "" },
+    { key: "run", label: "Chạy", href: "/canvas", done: clips.length > 0 && clips.every((c) => c.run?.fullDone), note: `${clips.filter((c) => c.run?.fullDone).length}/${clips.length} clip đã chạy (mô phỏng)` },
+    { key: "feedback", label: "Feedback", href: "/clip/confirm", done: clips.length > 0 && clips.every((c) => c.run?.fullConfirmed), note: `${clips.filter((c) => c.run?.fullConfirmed).length}/${clips.length} khung cuối đã xác nhận` },
     { key: "ledger", label: "Sổ chuẩn", href: "/notes/ledger", done: false, note: "" },
     { key: "next", label: "Yêu cầu tập sau", href: "/notes/ledger", done: false, note: "" },
   ];
@@ -172,5 +184,10 @@ export function deriveEpisode(stored: Stored | null, ratio: string): EpisodeData
 export function useEpisode(): EpisodeData {
   const { project } = useWorkspace();
   const { stored } = useImportedScript();
-  return useMemo(() => deriveEpisode(stored, project.ratio), [stored, project.ratio]);
+  const { runs, now } = useRuns();
+  return useMemo(() => {
+    const d = deriveEpisode(stored, project.ratio, runs, now);
+    syncRunData(d.shots, Object.fromEntries(d.clips.flatMap((c) => (c.run?.videoUrl ? [[c.id, c.run.videoUrl]] : []))));
+    return d;
+  }, [stored, project.ratio, runs, now]);
 }

@@ -67,6 +67,10 @@ export type ImportedScript = {
   assets: { name: string; type: string }[];
   questions: { id: number; q: string }[];
   /** Có khi nhập từ xlsx đã có tab Prompt video của tập */
+  /** Phiên bản skill kịch bản đã ghi file xlsx, kết quả tự kiểm ghi trong file, và phiên bản skill mà tool đang dùng để kiểm */
+  fileSkill?: string;
+  fileCheck?: string;
+  toolSkill?: string;
   prompts?: ImportedPrompt[];
   imagePlans?: { type: string; name: string; usedFor: string; prompt: string; ratio: string; status: string }[];
   voicePlans?: { name: string; who: string; desc: string; sample: string; state: string }[];
@@ -81,6 +85,10 @@ export type Stored = {
   assetStatus: Record<string, Asset["status"]>;
   /** Ảnh đã tải lên R2 của từng tài sản, khóa là tên tài sản */
   assetImages?: Record<string, { key: string; fileName: string }>;
+  /** File audio giọng đã tải lên R2 của từng giọng, khóa là tên giọng (ví dụ MaraVoice) */
+  voiceFiles?: Record<string, { key: string; fileName: string }>;
+  /** Đã chọn vẫn tiếp tục dù bộ kiểm báo lỗi E (khi file do bản skill khác ghi) */
+  ackErrors?: boolean;
   label: string;
   at: number;
 };
@@ -144,6 +152,9 @@ export function useImportedScript() {
         void _old;
         return { ...s, assetImages: { ...(s.assetImages ?? {}), [name]: image }, assetStatus: status };
       }),
+    setVoiceFile: (name: string, file: { key: string; fileName: string }) =>
+      patch((s) => ({ ...s, voiceFiles: { ...(s.voiceFiles ?? {}), [name]: file } })),
+    setAckErrors: (v: boolean) => patch((s) => ({ ...s, ackErrors: v })),
     clear: () => write(key, null),
   };
 }

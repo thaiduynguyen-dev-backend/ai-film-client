@@ -33,7 +33,7 @@ function FramesInner() {
 
   // Clip đang làm (lấy từ thanh trên) là clip NHẬN reference; nguồn khung là các clip chạy trước nó
   const [target] = useClipParam();
-  const withVideo = clips.filter((c) => c.status === "Thành công").map((c) => c.id);
+  const withVideo = clips.filter((c) => videoOf(c.id)).map((c) => c.id);
   const tIdx = clips.findIndex((c) => c.id === target);
   const before = withVideo.filter((id) => clips.findIndex((c) => c.id === id) < tIdx);
   const defaultSource = before[before.length - 1] ?? withVideo[withVideo.length - 1];

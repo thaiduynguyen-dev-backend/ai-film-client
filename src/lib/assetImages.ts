@@ -45,6 +45,37 @@ export async function uploadAssetImage(project: string, name: string, file: File
   return body;
 }
 
+export const MAX_AUDIO_BYTES = 15 * 1024 * 1024;
+
+/** Kiểm audio giọng ở trình duyệt: WAV hoặc MP3, tối đa 15 MB (giới hạn của BytePlus). */
+export function checkAudio(file: File): string | null {
+  const okType = /^audio\/(wav|x-wav|wave|mpeg|mp3)$/.test(file.type) || /\.(wav|mp3)$/i.test(file.name);
+  if (!okType) return "chỉ nhận audio WAV hoặc MP3";
+  if (file.size > MAX_AUDIO_BYTES) return "audio lớn hơn 15 MB";
+  if (file.size === 0) return "file rỗng";
+  return null;
+}
+
+export async function uploadAssetAudio(project: string, name: string, file: File): Promise<{ key: string; url: string }> {
+  const fd = new FormData();
+  fd.set("project", project);
+  fd.set("name", name);
+  fd.set("file", file);
+  let res: Response;
+  try {
+    res = await fetch("/api/assets/upload-audio", { method: "POST", body: fd });
+  } catch {
+    throw new Error("không kết nối được máy chủ");
+  }
+  const body = await res.json().catch(() => null);
+  if (!res.ok) {
+    const m = body?.message;
+    throw new Error((Array.isArray(m) ? m.join(", ") : m) || `máy chủ trả lỗi ${res.status}`);
+  }
+  urlCache.set(body.key, { url: body.url, at: Date.now() });
+  return body;
+}
+
 const urlCache = new Map<string, { url: string; at: number }>();
 const FRESH_MS = 50 * 60 * 1000; // link ký sống 1 giờ, làm mới sau 50 phút
 

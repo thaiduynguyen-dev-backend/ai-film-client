@@ -112,7 +112,7 @@ function ClipsEditor({ initial, allShots }: { initial: Clip[]; allShots: Shot[] 
             <div className="ml-auto flex items-center gap-2">
               {dirty.length > 0 && <Badge tone="warn">{dirty.length} khối chưa lưu</Badge>}
               <Btn size="sm" variant={dirty.length > 0 ? "primary" : "secondary"} icon={Save} disabled={dirty.length === 0} onClick={() => setSaving(true)}>Lưu phiên bản</Btn>
-              <Btn size="sm" icon={Play} disabled={clip.status !== "Thành công" || !videoOf(clip.id)} onClick={() => setWatch(true)}>Xem video</Btn>
+              <Btn size="sm" icon={Play} disabled={!videoOf(clip.id)} onClick={() => setWatch(true)}>Xem video</Btn>
               <Link href={`/clip/versions?clip=${clip.id}`}><Btn size="sm" icon={FlaskConical}>Phiên bản V{latest?.v ?? clip.versions}</Btn></Link>
             </div>
           </div>

@@ -1,5 +1,5 @@
 import {
-  Activity, Clapperboard, Film, FileText, LayoutDashboard, LayoutGrid, Scale, Waypoints, type LucideIcon,
+  Activity, Clapperboard, Film, FileText, LayoutDashboard, LayoutGrid, Network, Scale, Waypoints, type LucideIcon,
 } from "lucide-react";
 
 import type { HelpKey } from "./help";
@@ -7,12 +7,13 @@ import type { HelpKey } from "./help";
 /** Mục cấp trên cùng, không thuộc dự án nào: nhìn và quản lý mọi phim. */
 export const ROOT_NAV: NavItem = { href: "/projects", label: "Tất cả dự án", hint: "Quản lý mọi phim", icon: LayoutGrid, prefix: "/projects", help: "nav.projects" };
 
-/** Menu trái: 7 mục. Mỗi mục có một dòng gợi ý để người mới biết dùng làm gì. */
+/** Menu trái: 8 mục. Mỗi mục có một dòng gợi ý để người mới biết dùng làm gì. */
 export type NavItem = { href: string; label: string; hint: string; icon: LucideIcon; prefix: string; badge?: string; help: HelpKey };
 
 export const NAV: NavItem[] = [
   { href: "/", label: "Tổng quan", hint: "Tình hình dự án này", icon: LayoutDashboard, prefix: "/", help: "nav.overview" },
   { href: "/prepare/script", label: "Chuẩn bị", hint: "Kịch bản, ảnh, giọng", icon: FileText, prefix: "/prepare", help: "nav.prepare" },
+  { href: "/canvas", label: "Canvas", hint: "Nối tài sản vào clip", icon: Network, prefix: "/canvas", help: "nav.canvas" },
   { href: "/clip/edit", label: "Clip", hint: "Soạn, shot, khung hình", icon: Clapperboard, prefix: "/clip", help: "nav.clip" },
   { href: "/continuity", label: "Chuỗi nối", hint: "Các clip nối với nhau", icon: Waypoints, prefix: "/continuity", help: "nav.continuity" },
   { href: "/assemble", label: "Ghép và xuất", hint: "Dựng ra phim cuối", icon: Film, prefix: "/assemble", help: "nav.assemble" },

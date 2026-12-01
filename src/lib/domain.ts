@@ -29,9 +29,20 @@ export type Asset = {
   src?: "model" | "asset" | "upload";
 };
 
-export type Voice = { name: string; who: string; desc: string; state: "Đã tạo" | "Chưa tạo" };
+export type Voice = { name: string; who: string; desc: string; state: "Đã tạo" | "Chưa tạo"; /** File audio đã tải lên R2 */ file?: { key: string; fileName: string } };
 
 export type Check = { code: string; level: "ERROR" | "WARN"; msg: string; where: string };
+
+/** Kết quả lần chạy mới nhất của clip (hiện là mô phỏng, xem lib/runs.ts) */
+export type ClipRun = {
+  id: string; version: number; draft: boolean; status: "running" | "succeeded"; progress: number;
+  cost: number; model: string; res: string; dur: number; videoUrl: string | null;
+  /** Số lần đã chạy */
+  count: number;
+  /** Đã có bản chạy thật (không phải bản thử) thành công, và đã xác nhận khung cuối chưa */
+  fullDone: boolean; fullConfirmed: boolean;
+  simulated: boolean;
+};
 
 export type Clip = {
   id: string;
@@ -46,6 +57,7 @@ export type Clip = {
   checks: Check[];
   blocks: Record<string, string>;
   dependsOn?: string;
+  run?: ClipRun;
 };
 
 /** 12 khối của prompt video theo skill v9 */

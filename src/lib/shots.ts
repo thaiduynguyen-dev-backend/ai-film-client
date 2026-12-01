@@ -59,7 +59,14 @@ export type Task = {
 
 export const initialTasks: Task[] = [];
 
-/** Đường dẫn video của clip. Chưa có video thật (lưu ở R2) nên luôn rỗng. */
-export const videoOf = (clip: string): string | null => (clip ? null : null);
+const runVideos = new Map<string, string>();
+/** Đường dẫn video của clip: có khi clip đã chạy (hiện là video mô phỏng, sau này là video thật trên R2). */
+export const videoOf = (clip: string): string | null => runVideos.get(clip) ?? null;
+/** useEpisode gọi mỗi lần tính lại, để các trang Clip, Khung hình, Chuỗi nối đọc cùng một nguồn. */
+export function syncRunData(list: Shot[], videos: Record<string, string>) {
+  shots.splice(0, shots.length, ...list);
+  runVideos.clear();
+  for (const [k, v] of Object.entries(videos)) runVideos.set(k, v);
+}
 /** Mã clip từ mã shot hoặc khung, ví dụ T1C01S3-e thành T1C01 */
 export const clipOfId = (id: string): string => /^(T\d+C\d+)/.exec(id)?.[1] ?? "";
