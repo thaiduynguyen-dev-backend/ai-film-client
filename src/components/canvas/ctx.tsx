@@ -2,6 +2,7 @@
 
 import { createContext, useContext } from "react";
 import type { ClipView, NameInfo } from "@/lib/canvasGraph";
+import type { CustomNode } from "@/lib/canvasState";
 
 /** Dữ liệu động mà các node đọc (node chỉ giữ tên hoặc mã, để kéo thả không bị ghi đè). */
 export type CanvasCtxValue = {
@@ -16,6 +17,13 @@ export type CanvasCtxValue = {
   approve: (name: string) => void;
   send: (id: string) => void;
   busy: string | null;
+  /** Node bạn tự tạo, theo id */
+  custom: Map<string, CustomNode>;
+  pickAudio: (name: string) => void;
+  /** Đổi tên tham chiếu; trả về lý do nếu không đổi được, hoặc null nếu xong */
+  rename: (name: string, next: string) => string | null;
+  setText: (id: string, text: string) => void;
+  removeCustom: (id: string) => void;
 };
 
 export const CanvasCtx = createContext<CanvasCtxValue | null>(null);

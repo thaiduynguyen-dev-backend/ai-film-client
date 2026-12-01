@@ -58,6 +58,8 @@ export type Clip = {
   blocks: Record<string, string>;
   dependsOn?: string;
   run?: ClipRun;
+  /** Clip tự tạo trên canvas (không đi theo 12 khối của kịch bản, prompt là một đoạn tự do) */
+  free?: boolean;
 };
 
 /** 12 khối của prompt video theo skill v9 */

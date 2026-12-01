@@ -2,13 +2,13 @@ import type { Edge, Node } from "@xyflow/react";
 import { costOf, wordCount, PROMPT_WORDS_RECOMMENDED, ARK_MODELS, type ModelId, type Resolution } from "./ark";
 import { BLOCKS, LIMITS, type Asset, type Clip, type Voice } from "./domain";
 import { totalChars, type PromptVersion } from "./prompts";
-import { DEFAULT_OPTS, type CanvasSaved, type ClipOpts } from "./canvasState";
+import { DEFAULT_OPTS, type CanvasSaved, type ClipOpts, type CustomNode } from "./canvasState";
 
 /* =====================================================================
    DỰNG ĐỒ THỊ CANVAS TỪ DỮ LIỆU CỦA TẬP.
-   - Mỗi tài sản, mỗi giọng và mỗi clip là một node.
+   - Mỗi tài sản, mỗi giọng và mỗi clip là một node, cộng các node bạn tự tạo.
    - Tài sản/giọng nối vào clip nào khi clip đó dùng tên của nó (từ kịch bản, từ @Tên trong prompt,
-     hoặc bạn nối thêm). Clip nối với clip trước bằng khung cuối.
+     hoặc bạn nối thêm). Clip không tự nối với clip trước: muốn dùng khung cuối thì chụp khung hình.
    ===================================================================== */
 
 export const LANES = ["Nhân vật", "Địa điểm", "Đạo cụ", "Trang phục", "Giấy tờ", "Giọng"] as const;
@@ -33,15 +33,26 @@ export type ClipView = {
   ready: boolean;
 };
 
-export type NameInfo = { kind: "asset" | "voice"; lane: Lane; asset?: Asset; voice?: Voice };
+export type NameInfo = { kind: "asset" | "voice"; lane: Lane; asset?: Asset; voice?: Voice; /** Id của node trên canvas */ nodeId: string; /** Có khi là node bạn tự tạo */ custom?: CustomNode };
 
 export const nodeIdOf = (kind: "asset" | "voice", name: string) => `${kind === "asset" ? "a" : "v"}:${name}`;
 export const clipNodeId = (id: string) => `c:${id}`;
+export const customNodeId = (c: CustomNode) => (c.kind === "video" ? clipNodeId(c.id) : `x:${c.id}`);
 
-export function indexNames(assets: Asset[], voices: Voice[]): Map<string, NameInfo> {
+export function indexNames(assets: Asset[], voices: Voice[], custom: CustomNode[] = []): Map<string, NameInfo> {
   const m = new Map<string, NameInfo>();
-  for (const a of assets) m.set(a.name, { kind: "asset", lane: a.type, asset: a });
-  for (const v of voices) m.set(v.name, { kind: "voice", lane: "Giọng", voice: v });
+  for (const a of assets) m.set(a.name, { kind: "asset", lane: a.type, asset: a, nodeId: nodeIdOf("asset", a.name) });
+  for (const v of voices) m.set(v.name, { kind: "voice", lane: "Giọng", voice: v, nodeId: nodeIdOf("voice", v.name) });
+  for (const c of custom) {
+    if (c.kind === "image") {
+      // Ảnh bạn tự đưa vào (tải lên hoặc chụp từ video) được coi là tài sản ảnh bình thường và đã duyệt
+      const asset: Asset = { id: c.id, type: "Đạo cụ", name: c.name, usedIn: "", ratio: "", status: c.file ? "Đã duyệt" : "Chưa tạo", versions: 1, image: c.file, src: "upload" };
+      m.set(c.name, { kind: "asset", lane: "Đạo cụ", asset, nodeId: customNodeId(c), custom: c });
+    } else if (c.kind === "audio") {
+      const voice: Voice = { name: c.name, who: "", desc: "", state: c.file ? "Đã tạo" : "Chưa tạo", file: c.file };
+      m.set(c.name, { kind: "voice", lane: "Giọng", voice, nodeId: customNodeId(c), custom: c });
+    }
+  }
   return m;
 }
 
@@ -87,38 +98,44 @@ export function composeReferences(base: string, refs: string[], names: Map<strin
 
 export function viewOfClip(
   clip: Clip,
-  parent: Clip | undefined,
   names: Map<string, NameInfo>,
   saved: CanvasSaved,
   versions: PromptVersion[] | undefined,
   ratio: string,
 ): ClipView {
+  const free = !!clip.free;
+  const rn = saved.rename;
+  const mapName = (n: string) => rn[n] ?? n;
+  const renameIn = (t: string) => (Object.keys(rn).length ? t.replace(/@([A-Za-z][A-Za-z0-9]*)/g, (m, n: string) => (rn[n] ? `@${rn[n]}` : m)) : t);
   const act = (versions ?? []).find((v) => v.active) ?? (versions ?? [])[(versions ?? []).length - 1];
-  const base = act ? act.blocks : clip.blocks;
-  const draft = saved.drafts[clip.id];
+  const base0: Record<string, string> = free ? {} : act ? act.blocks : clip.blocks;
+  const base: Record<string, string> = Object.fromEntries(Object.entries(base0).map(([k, v]) => [k, renameIn(v)]));
+  const draft0 = saved.drafts[clip.id];
+  const draft = draft0 === undefined ? undefined : renameIn(draft0);
   const text = draft ?? base.TIMELINE ?? "";
   const pre: Record<string, string> = { ...base, TIMELINE: text };
   const preFull = BLOCKS.map((b) => pre[b] ?? "").join("\n");
 
   const mentioned = uniq(Array.from(preFull.matchAll(MENTION), (m) => m[1])).filter((n) => names.has(n));
   const removed = saved.del[clip.id] ?? [];
-  const refs = uniq([...clip.refs, ...clip.audio, ...mentioned, ...(saved.add[clip.id] ?? [])]).filter((n) => names.has(n) && !removed.includes(n));
+  const refs = uniq([...clip.refs.map(mapName), ...clip.audio.map(mapName), ...mentioned, ...(saved.add[clip.id] ?? [])]).filter((n) => names.has(n) && !removed.includes(n));
 
-  // Khối REFERENCES tự ghép theo tham chiếu đã nối
-  const refsBlock = composeReferences(base.REFERENCES ?? "", refs, names);
+  // Khối REFERENCES tự ghép theo tham chiếu đã nối (clip tự tạo không có 12 khối nên bỏ qua)
+  const refsBlock = free ? "" : composeReferences(base.REFERENCES ?? "", refs, names);
   const blocks: Record<string, string> = { ...pre };
-  if (refsBlock || base.REFERENCES) blocks.REFERENCES = refsBlock;
+  if (!free && (refsBlock || base.REFERENCES)) blocks.REFERENCES = refsBlock;
   const full = BLOCKS.map((b) => blocks[b] ?? "").join("\n");
   const hasBase = BLOCKS.some((b) => (base[b] ?? "").trim());
-  const refsChanged = hasBase && norm(refsBlock) !== norm(base.REFERENCES ?? "");
+  const refsChanged = !free && hasBase && norm(refsBlock) !== norm(base.REFERENCES ?? "");
 
   const missing = BLOCKS.filter((b) => !(blocks[b] ?? "").trim());
-  const chars = totalChars(blocks);
+  const chars = free ? text.length : totalChars(blocks);
   const words = wordCount(full);
   const blockers: string[] = [];
   const warnings: string[] = [];
 
-  if (missing.length === BLOCKS.length) blockers.push("Chưa có prompt");
+  if (free) { if (!text.trim()) blockers.push("Chưa có prompt"); }
+  else if (missing.length === BLOCKS.length) blockers.push("Chưa có prompt");
   else if (missing.length) blockers.push(`Prompt thiếu khối: ${missing.join(", ")}`);
   if (chars > LIMITS.charLimit) blockers.push(`Prompt dài ${chars.toLocaleString("vi-VN")} ký tự, vượt ${LIMITS.charLimit.toLocaleString("vi-VN")}`);
 
@@ -127,7 +144,6 @@ export function viewOfClip(
   const pending = assetRefs.filter((x) => x.asset?.image && x.asset.status !== "Đã duyệt").map((x) => x.asset!.name);
   if (noImage.length) blockers.push(`Chưa có ảnh: ${noImage.join(", ")}`);
   if (pending.length) blockers.push(`Chưa duyệt ảnh: ${pending.join(", ")}`);
-  if (parent && !parent.run?.fullConfirmed) blockers.push(`Chờ ${parent.id} tạo xong và xác nhận khung cuối`);
   if (clip.run?.status === "running") blockers.push("Clip đang được tạo");
 
   const voiceRefs = refs.filter((n) => names.get(n)?.kind === "voice" && !names.get(n)?.voice?.file);
@@ -137,10 +153,11 @@ export function viewOfClip(
   const unknown = uniq(Array.from(text.matchAll(MENTION), (m) => m[1])).filter((n) => !names.has(n) && !known.has(n));
   for (const u of unknown) {
     const sug = Array.from(names.keys()).filter((k) => k.toLowerCase().startsWith(u.toLowerCase())).slice(0, 3);
-    warnings.push(`@${u} không khớp tài sản nào${sug.length ? `, gợi ý: ${sug.join(", ")}` : ""}`);
+    blockers.push(`@${u} không khớp tài sản nào${sug.length ? `, gợi ý: ${sug.join(", ")}` : ""}`);
   }
+  // Prompt nhắc @Tên mà tham chiếu đã gỡ: ảnh không được gửi đi nên model sẽ bịa nhân vật, phải chặn
   const gone = mentioned.filter((n) => removed.includes(n));
-  if (gone.length) warnings.push(`Prompt còn nhắc ${gone.map((n) => "@" + n).join(", ")} nhưng tham chiếu đã gỡ`);
+  if (gone.length) blockers.push(`Prompt còn nhắc ${gone.map((n) => "@" + n).join(", ")} nhưng đã gỡ khỏi tham chiếu. Nối lại hoặc xóa khỏi mô tả`);
 
   const opts = { ...DEFAULT_OPTS, ...(saved.opts[clip.id] ?? {}) };
   const model: ModelId = opts.draft ? "2.5" : opts.model;
@@ -150,11 +167,22 @@ export function viewOfClip(
   const dur = opts.dur ?? clip.dur;
   const cost = costOf(model, res, ratio, dur);
 
-  return { clip, blocks, text, dirty: (draft !== undefined && draft !== (base.TIMELINE ?? "")) || refsChanged, chars, words, refs, blockers, warnings, opts: { ...opts, res }, cost, ready: blockers.length === 0 };
+  return { clip, blocks, text, dirty: !free && ((draft !== undefined && draft !== (base.TIMELINE ?? "")) || refsChanged), chars, words, refs, blockers, warnings, opts: { ...opts, res }, cost, ready: blockers.length === 0 };
 }
 
 /** Node và vị trí ban đầu. Vị trí bạn đã kéo (saved.pos) được ưu tiên. */
 export function buildNodes(clips: Clip[], assets: Asset[], voices: Voice[], saved: CanvasSaved, title: string): Node[] {
+  const out = buildBase(clips, assets, voices, saved, title);
+  // Node bạn tự tạo: kéo và xóa được, vị trí lấy từ nơi bạn bấm chuột phải
+  for (const c of saved.custom) {
+    const id = customNodeId(c);
+    const type = c.kind === "video" ? "clip" : c.kind === "image" ? "cimage" : c.kind === "audio" ? "caudio" : "ctext";
+    out.push({ id, type, position: saved.pos[id] ?? { x: c.x, y: c.y }, data: { id: c.id }, deletable: true });
+  }
+  return out;
+}
+
+function buildBase(clips: Clip[], assets: Asset[], voices: Voice[], saved: CanvasSaved, title: string): Node[] {
   const out: Node[] = [];
   const { assetW, assetH, voiceH, gap, laneH, clipW, clipH, clipGap } = DIM;
   const at = (id: string, x: number, y: number) => saved.pos[id] ?? { x, y };
@@ -168,7 +196,7 @@ export function buildNodes(clips: Clip[], assets: Asset[], voices: Voice[], save
     items.forEach((it, i) => {
       const col = i % COLS;
       const row = Math.floor(i / COLS);
-      out.push({ id: it.id, type: it.type, position: at(it.id, col * (assetW + gap), y + laneH + row * (h + gap)), data: { name: it.name } });
+      out.push({ id: it.id, type: it.type, position: at(it.id, col * (assetW + gap), y + laneH + row * (h + gap)), data: { name: it.name }, deletable: false });
     });
     y += laneH + Math.ceil(items.length / COLS) * (h + gap) + 26;
   }
@@ -184,14 +212,14 @@ export function buildNodes(clips: Clip[], assets: Asset[], voices: Voice[], save
     id: "f:clips", type: "frame", position: { x: cx - 22, y: -58 }, data: { label: `Clip · ${title}` },
     style: { width: clipW + 44, height: clipsH + 82 }, draggable: false, selectable: false, focusable: false, zIndex: -1,
   });
-  clips.forEach((c, i) => out.push({ id: clipNodeId(c.id), type: "clip", position: at(clipNodeId(c.id), cx, i * (clipH + clipGap) + 10), data: { id: c.id } }));
+  clips.forEach((c, i) => out.push({ id: clipNodeId(c.id), type: "clip", position: at(clipNodeId(c.id), cx, i * (clipH + clipGap) + 10), data: { id: c.id }, deletable: false }));
   return out;
 }
 
-/** Cạnh: tài sản/giọng → clip, và khung cuối clip trước → clip sau. `open` là clip đang mở: cạnh của nó nổi lên, còn lại mờ đi. */
+/** Cạnh: tài sản, giọng, ảnh, audio → clip (không còn tự nối khung cuối clip trước: muốn dùng thì chụp khung hình rồi nối tay). `open` là clip đang mở: cạnh của nó nổi lên, còn lại mờ đi. */
 export function buildEdges(views: ClipView[], names: Map<string, NameInfo>, open: string | null): Edge[] {
   const edges: Edge[] = [];
-  views.forEach((v, i) => {
+  views.forEach((v) => {
     const focus = open === v.clip.id;
     const dim = open !== null && !focus;
     for (const n of v.refs) {
@@ -200,7 +228,7 @@ export function buildEdges(views: ClipView[], names: Map<string, NameInfo>, open
       const approved = info.kind === "voice" ? false : info.asset?.image && info.asset.status === "Đã duyệt";
       edges.push({
         id: `e:${n}>${v.clip.id}`,
-        source: nodeIdOf(info.kind, n),
+        source: info.nodeId,
         sourceHandle: "out",
         target: clipNodeId(v.clip.id),
         targetHandle: "in",
@@ -211,23 +239,6 @@ export function buildEdges(views: ClipView[], names: Map<string, NameInfo>, open
           strokeDasharray: approved ? undefined : "5 5",
           opacity: focus ? 1 : dim ? 0.1 : 0.4,
         },
-      });
-    }
-    if (i > 0) {
-      edges.push({
-        id: `e:${views[i - 1].clip.id}>${v.clip.id}`,
-        source: clipNodeId(views[i - 1].clip.id),
-        sourceHandle: "next",
-        target: clipNodeId(v.clip.id),
-        targetHandle: "prev",
-        type: "smoothstep",
-        deletable: false,
-        label: "khung cuối",
-        labelStyle: { fontSize: 10.5, fill: "var(--muted)" },
-        labelBgStyle: { fill: "var(--surface)" },
-        labelBgPadding: [6, 3],
-        labelBgBorderRadius: 6,
-        style: { stroke: "var(--accent-2)", strokeWidth: 1.8, opacity: dim ? 0.25 : 0.9 },
       });
     }
   });

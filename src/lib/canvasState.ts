@@ -13,16 +13,34 @@ import { useWorkspace } from "./workspace";
 
 export type ClipOpts = { model: ModelId; res: Resolution; dur: number | null; draft: boolean };
 
+export type CustomKind = "text" | "image" | "video" | "audio";
+/** Node bạn tự tạo trên canvas. Video dùng id "V1", "V2"...; còn lại "t1", "i1", "a1"... */
+export type CustomNode = {
+  id: string;
+  kind: CustomKind;
+  /** Tên tham chiếu (@Tên) với ảnh và audio; tên hiển thị với văn bản */
+  name: string;
+  x: number;
+  y: number;
+  text?: string;
+  file?: { key: string; fileName: string };
+  /** Ảnh chụp từ video nào, ví dụ "T1C01 · cuối" */
+  from?: string;
+};
+
 export type CanvasSaved = {
   pos: Record<string, { x: number; y: number }>;
   add: Record<string, string[]>;
   del: Record<string, string[]>;
   drafts: Record<string, string>;
   opts: Record<string, ClipOpts>;
+  custom: CustomNode[];
+  /** Tên gốc trong kịch bản → tên bạn đổi (chỉ áp dụng trên canvas) */
+  rename: Record<string, string>;
 };
 
 export const DEFAULT_OPTS: ClipOpts = { model: "2.5", res: "720p", dur: null, draft: false };
-const EMPTY: CanvasSaved = { pos: {}, add: {}, del: {}, drafts: {}, opts: {} };
+const EMPTY: CanvasSaved = { pos: {}, add: {}, del: {}, drafts: {}, opts: {}, custom: [], rename: {} };
 
 const EVENT = "afs-canvas-change";
 export const canvasKey = (projectId: string, ep: string) => `afs-canvas:${projectId}:${ep}`;
@@ -82,6 +100,32 @@ export function useCanvasState() {
         if (text === null) delete drafts[clip];
         else drafts[clip] = text;
         return { ...s, drafts };
+      }),
+    addCustom: (n: CustomNode) => patch((s) => ({ ...s, custom: [...s.custom, n] })),
+    updateCustom: (id: string, p: Partial<CustomNode>) => patch((s) => ({ ...s, custom: s.custom.map((c) => (c.id === id ? { ...c, ...p } : c)) })),
+    removeCustom: (id: string) => patch((s) => ({ ...s, custom: s.custom.filter((c) => c.id !== id) })),
+    /**
+     * Đổi tên tham chiếu từ old sang next. Node tự tạo (customId) đổi thẳng tên; tài sản/giọng của kịch bản
+     * lưu thành tên đổi (tên gốc vẫn giữ). Các @old trong bản nháp và các nối/gỡ đã lưu cũng đổi theo.
+     */
+    renameRef: (old: string, next: string, customId?: string) =>
+      patch((s) => {
+        const re = new RegExp(`@${old}(?![A-Za-z0-9])`, "g");
+        const map = (a: string[]) => a.map((n) => (n === old ? next : n));
+        const rename = { ...s.rename };
+        if (!customId) {
+          const orig = Object.keys(rename).find((k) => rename[k] === old) ?? old;
+          if (next === orig) delete rename[orig];
+          else rename[orig] = next;
+        }
+        return {
+          ...s,
+          rename,
+          custom: customId ? s.custom.map((c) => (c.id === customId ? { ...c, name: next } : c)) : s.custom,
+          drafts: Object.fromEntries(Object.entries(s.drafts).map(([k, t]) => [k, t.replace(re, `@${next}`)])),
+          add: Object.fromEntries(Object.entries(s.add).map(([k, a]) => [k, map(a)])),
+          del: Object.fromEntries(Object.entries(s.del).map(([k, a]) => [k, map(a)])),
+        };
       }),
     setOpts: (clip: string, o: Partial<ClipOpts>) =>
       patch((s) => ({ ...s, opts: { ...s.opts, [clip]: { ...DEFAULT_OPTS, ...(s.opts[clip] ?? {}), ...o } } })),

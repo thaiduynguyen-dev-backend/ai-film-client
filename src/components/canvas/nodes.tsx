@@ -1,8 +1,10 @@
 "use client";
 
 import { Handle, Position, type NodeProps } from "@xyflow/react";
-import { Check, Film, ImagePlus, Loader2, Mic, Pencil, Send, TriangleAlert } from "lucide-react";
-import { memo } from "react";
+import { Check, Download, Film, ImagePlus, Loader2, Mic, Pencil, Send, Trash2, TriangleAlert, Type } from "lucide-react";
+import { memo, useState } from "react";
+import { useToast } from "@/components/Toast";
+import { downloadText, downloadUrl, extOf } from "@/lib/download";
 import { Badge, Btn } from "@/components/ui";
 import { useAssetUrl } from "@/lib/assetImages";
 import { DIM } from "@/lib/canvasGraph";
@@ -21,12 +23,99 @@ function Thumb({ image, name, className = "" }: { image: NonNullable<Asset["imag
   return url ? <img src={url} alt={name} className={`h-full w-full object-cover ${className}`} draggable={false} /> : <div className="shimmer h-full w-full bg-surface-3" aria-label="Đang tải ảnh" />;
 }
 
+/** Nút tải xuống nằm ở góc node, hiện khi rê chuột vào */
+function DlBtn({ onClick, title = "Tải xuống", className = "" }: { onClick: () => void; title?: string; className?: string }) {
+  return (
+    <button
+      onClick={(e) => { e.stopPropagation(); onClick(); }}
+      title={title}
+      aria-label={title}
+      className={`nodrag nopan grid h-6 w-6 place-items-center rounded-md bg-black/65 text-white opacity-0 backdrop-blur transition hover:bg-black/80 group-hover:opacity-100 ${className}`}
+    >
+      <Download size={12} />
+    </button>
+  );
+}
+
+function useDownload() {
+  const toast = useToast();
+  return async (url: string, name: string) => {
+    const ok = await downloadUrl(url, name);
+    if (!ok) toast({ title: "Đã mở file ở tab mới", desc: "Máy chủ lưu trữ không cho tải trực tiếp, hãy lưu file từ tab vừa mở.", tone: "error" });
+  };
+}
+
+function DelBtn({ onClick }: { onClick: () => void }) {
+  return (
+    <button onClick={(e) => { e.stopPropagation(); onClick(); }} title="Xóa node" aria-label="Xóa node" className="nodrag nopan grid h-6 w-6 place-items-center rounded-md bg-black/65 text-white opacity-0 backdrop-blur transition hover:bg-err group-hover:opacity-100">
+      <Trash2 size={12} />
+    </button>
+  );
+}
+
+/** Tên tham chiếu bấm để đổi (cho ảnh chụp màn hình đặt sai tên so với kịch bản) */
+function NameEdit({ name }: { name: string }) {
+  const { rename } = useCanvas();
+  const [edit, setEdit] = useState(false);
+  const [v, setV] = useState(name);
+  const [bad, setBad] = useState(false);
+  const commit = () => {
+    const next = v.trim();
+    if (next === name) { setEdit(false); return; }
+    const why = rename(name, next);
+    if (why) setBad(true);
+    else setEdit(false);
+  };
+  if (!edit) {
+    return (
+      <div className="flex items-center gap-1">
+        <button
+          onDoubleClick={(e) => { e.stopPropagation(); setV(name); setBad(false); setEdit(true); }}
+          onClick={(e) => e.stopPropagation()}
+          className="nodrag nopan min-w-0 flex-1 truncate text-left font-mono text-[11.5px] font-semibold"
+          title={`${name}. Bấm đúp hoặc bấm bút để đổi tên`}
+        >{name}</button>
+        <button onClick={(e) => { e.stopPropagation(); setV(name); setBad(false); setEdit(true); }} title="Đổi tên tham chiếu" aria-label="Đổi tên tham chiếu" className="nodrag nopan grid h-4 w-4 shrink-0 place-items-center rounded text-subtle opacity-0 transition hover:text-accent group-hover:opacity-100">
+          <Pencil size={10} />
+        </button>
+      </div>
+    );
+  }
+  return (
+    <input
+      autoFocus
+      value={v}
+      onChange={(e) => { setV(e.target.value); setBad(false); }}
+      onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter") commit(); if (e.key === "Escape") setEdit(false); }}
+      onBlur={() => (bad ? setEdit(false) : commit())}
+      onClick={(e) => e.stopPropagation()}
+      aria-label="Tên tham chiếu mới"
+      spellCheck={false}
+      className={`nodrag nopan nowheel w-full rounded border bg-surface-2 px-1 py-0.5 font-mono text-[11.5px] font-semibold outline-none ${bad ? "border-err" : "border-accent"}`}
+    />
+  );
+}
+
 /* ---------- Tài sản ---------- */
 export const AssetNode = memo(function AssetNode({ data }: NodeProps) {
-  const { names, open, related, pickImage, approve, busy } = useCanvas();
-  const name = (data as { name: string }).name;
-  const a = names.get(name)?.asset;
+  return <AssetCard name={(data as { name: string }).name} />;
+});
+
+/** Ảnh bạn tự tạo (tải lên hoặc chụp từ video): coi như tài sản ảnh bình thường */
+export const CImageNode = memo(function CImageNode({ data }: NodeProps) {
+  const { custom } = useCanvas();
+  const c = custom.get((data as { id: string }).id);
+  return c ? <AssetCard name={c.name} /> : null;
+});
+
+function AssetCard({ name }: { name: string }) {
+  const { names, open, related, pickImage, approve, busy, removeCustom } = useCanvas();
+  const dl = useDownload();
+  const info = names.get(name);
+  const a = info?.asset;
+  const imgUrl = useAssetUrl(a?.image?.key);
   if (!a) return null;
+  const mine = info?.custom;
   const dim = open !== null && !related.has(name);
   const focus = open !== null && related.has(name);
   const loading = busy === name;
@@ -46,6 +135,7 @@ export const AssetNode = memo(function AssetNode({ data }: NodeProps) {
             >
               <ImagePlus size={12} /> Đổi ảnh
             </button>
+            {imgUrl && <DlBtn className="absolute right-1.5 top-1.5" onClick={() => dl(imgUrl, `${a.name}.${extOf(a.image?.fileName, "png")}`)} />}
           </>
         ) : (
           <button
@@ -58,8 +148,9 @@ export const AssetNode = memo(function AssetNode({ data }: NodeProps) {
           </button>
         )}
       </div>
+      {mine && <DelBtn onClick={() => removeCustom(mine.id)} />}
       <div className="px-2.5 pb-2.5">
-        <div className="truncate font-mono text-[11.5px] font-semibold" title={a.name}>{a.name}</div>
+        <NameEdit name={a.name} />
         <div className="mt-0.5 flex items-center justify-between gap-1 text-[11px]">
           <span className={`inline-flex items-center gap-1 ${statusTone[a.status]}`}>
             <span className={`h-1.5 w-1.5 rounded-full ${statusDot[a.status]}`} />
@@ -70,37 +161,84 @@ export const AssetNode = memo(function AssetNode({ data }: NodeProps) {
               <Check size={11} /> Duyệt
             </button>
           ) : (
-            <span className="text-subtle">{a.usedIn ? a.usedIn : "chưa dùng"}</span>
+            <span className="truncate text-subtle" title={mine?.from}>{mine?.from ? mine.from : a.usedIn ? a.usedIn : "chưa dùng"}</span>
           )}
         </div>
       </div>
     </div>
   );
-});
+}
 
 /* ---------- Giọng ---------- */
 export const VoiceNode = memo(function VoiceNode({ data }: NodeProps) {
-  const { names, open, related } = useCanvas();
-  const name = (data as { name: string }).name;
-  const v = names.get(name)?.voice;
+  return <VoiceCard name={(data as { name: string }).name} />;
+});
+
+export const CAudioNode = memo(function CAudioNode({ data }: NodeProps) {
+  const { custom } = useCanvas();
+  const c = custom.get((data as { id: string }).id);
+  return c ? <VoiceCard name={c.name} /> : null;
+});
+
+function VoiceCard({ name }: { name: string }) {
+  const { names, open, related, pickAudio, removeCustom, busy } = useCanvas();
+  const dl = useDownload();
+  const info = names.get(name);
+  const v = info?.voice;
+  const url = useAssetUrl(v?.file?.key);
   if (!v) return null;
+  const mine = info?.custom;
   const dim = open !== null && !related.has(name);
   const focus = open !== null && related.has(name);
   return (
     <div
       className={`relative rounded-xl border bg-surface p-2.5 shadow-[0_1px_2px_rgb(52_34_14/0.08)] transition ${focus ? "border-accent ring-2 ring-accent/30" : "border-line-strong"} ${dim ? "opacity-35" : ""}`}
-      style={{ width: DIM.assetW, height: DIM.voiceH }}
+      style={mine ? { width: DIM.assetW + 40 } : { width: DIM.assetW, height: DIM.voiceH }}
     >
       <Handle type="source" position={Position.Right} id="out" className={handleCls} />
-      <div className="flex items-center gap-2">
-        <span className="grid h-8 w-8 place-items-center rounded-lg bg-accent/10 text-accent"><Mic size={16} /></span>
-        <div className="min-w-0">
-          <div className="truncate font-mono text-[11.5px] font-semibold" title={v.name}>{v.name}</div>
-          <div className="text-[11px] text-muted">Giọng của {v.who}</div>
+      <div className="group flex items-center gap-2">
+        <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-accent/10 text-accent"><Mic size={16} /></span>
+        <div className="min-w-0 flex-1">
+          <NameEdit name={v.name} />
+          <div className="text-[11px] text-muted">{mine ? "Audio tự tải lên" : `Giọng của ${v.who}`}</div>
         </div>
+        {url && v.file && <button onClick={(e) => { e.stopPropagation(); void dl(url, `${v.name}.${extOf(v.file?.fileName, "wav")}`); }} title="Tải xuống" aria-label="Tải xuống" className="nodrag nopan grid h-6 w-6 shrink-0 place-items-center rounded-md text-muted transition hover:bg-surface-3 hover:text-accent"><Download size={13} /></button>}
+        {mine && <button onClick={(e) => { e.stopPropagation(); removeCustom(mine.id); }} title="Xóa node" aria-label="Xóa node" className="nodrag nopan grid h-6 w-6 shrink-0 place-items-center rounded-md text-muted transition hover:bg-err/10 hover:text-err"><Trash2 size={13} /></button>}
       </div>
-      <p className="mt-2 line-clamp-2 text-[11px] leading-snug text-subtle">{v.desc || "Chưa có mô tả giọng."}</p>
+      {!mine && <p className="mt-2 line-clamp-2 text-[11px] leading-snug text-subtle">{v.desc || "Chưa có mô tả giọng."}</p>}
+      {mine && url && <audio controls src={url} preload="metadata" className="nodrag nopan mt-2 h-8 w-full" />}
+      {mine && !v.file && (
+        <button onClick={(e) => { e.stopPropagation(); pickAudio(v.name); }} disabled={busy === v.name} className="nodrag nopan mt-2 flex w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-line-strong py-2 text-[11.5px] text-muted transition hover:border-accent hover:text-accent">
+          {busy === v.name ? <Loader2 size={14} className="animate-spin" /> : <Mic size={14} />}{busy === v.name ? "Đang tải..." : "Tải audio lên"}
+        </button>
+      )}
       <div className={`mt-1.5 inline-flex items-center gap-1 text-[11px] ${v.file ? "text-ok" : "text-subtle"}`}><span className={`h-1.5 w-1.5 rounded-full ${v.file ? "bg-ok" : "bg-subtle"}`} /> {v.file ? "Đã có audio" : "Chưa có file audio"}</div>
+    </div>
+  );
+}
+
+/* ---------- Văn bản tự tạo ---------- */
+export const CTextNode = memo(function CTextNode({ data }: NodeProps) {
+  const { custom, setText, removeCustom } = useCanvas();
+  const c = custom.get((data as { id: string }).id);
+  if (!c) return null;
+  return (
+    <div className="group relative w-[260px] rounded-xl border border-line-strong bg-surface p-2.5 shadow-[0_1px_2px_rgb(52_34_14/0.08)]">
+      <div className="flex items-center gap-2">
+        <span className="grid h-7 w-7 place-items-center rounded-lg bg-accent/10 text-accent"><Type size={14} /></span>
+        <span className="flex-1 text-[12px] font-semibold">Văn bản</span>
+        <button onClick={() => downloadText(c.text ?? "", `${c.id}.txt`)} title="Tải xuống (.txt)" aria-label="Tải xuống" className="nodrag nopan grid h-6 w-6 place-items-center rounded-md text-muted transition hover:bg-surface-3 hover:text-accent"><Download size={13} /></button>
+        <button onClick={() => removeCustom(c.id)} title="Xóa node" aria-label="Xóa node" className="nodrag nopan grid h-6 w-6 place-items-center rounded-md text-muted transition hover:bg-err/10 hover:text-err"><Trash2 size={13} /></button>
+      </div>
+      <textarea
+        value={c.text ?? ""}
+        onChange={(e) => setText(c.id, e.target.value)}
+        onKeyDown={(e) => e.stopPropagation()}
+        placeholder="Ghi chú, câu thoại, ý tưởng... Copy rồi dán vào prompt của clip."
+        rows={6}
+        className="nodrag nopan nowheel mt-2 w-full resize-y rounded-lg border border-line bg-surface-2 px-2.5 py-2 text-[12px] leading-relaxed outline-none transition placeholder:text-subtle focus:border-accent"
+      />
+      <div className="mt-1 text-right font-mono text-[10.5px] text-subtle">{(c.text ?? "").length.toLocaleString("vi-VN")} ký tự</div>
     </div>
   );
 });
@@ -122,7 +260,8 @@ function MiniRef({ name }: { name: string }) {
 }
 
 export const ClipNode = memo(function ClipNode({ data }: NodeProps) {
-  const { views, open, openClip, send } = useCanvas();
+  const { views, open, openClip, send, removeCustom } = useCanvas();
+  const dl = useDownload();
   const id = (data as { id: string }).id;
   const v = views.get(id);
   if (!v) return null;
@@ -137,23 +276,25 @@ export const ClipNode = memo(function ClipNode({ data }: NodeProps) {
       style={{ width: DIM.clipW, minHeight: DIM.clipH - 24 }}
     >
       <Handle type="target" position={Position.Left} id="in" className={handleCls} />
-      <Handle type="target" position={Position.Top} id="prev" className={handleCls} />
-      <Handle type="source" position={Position.Bottom} id="next" className={handleCls} />
 
       <div className="flex items-center justify-between gap-2 px-3.5 pt-3">
         <div className="flex items-center gap-2">
           <span className="font-mono text-[15px] font-bold tracking-tight">{c.id}</span>
           <Badge tone={clipTone[c.status]}>{c.status}</Badge>
         </div>
-        <span className="text-[11.5px] text-muted">{c.dur}s · {c.shots} shot</span>
+        <span className="flex items-center gap-1.5 text-[11.5px] text-muted">
+          {c.free ? `${v.opts.dur ?? c.dur}s · tự tạo` : `${c.dur}s · ${c.shots} shot`}
+          {c.free && <button onClick={(e) => { e.stopPropagation(); removeCustom(id); }} title="Xóa node" aria-label="Xóa node" className="nodrag nopan grid h-5 w-5 place-items-center rounded text-subtle transition hover:bg-err/10 hover:text-err"><Trash2 size={12} /></button>}
+        </span>
       </div>
 
       <div className="flex gap-3 px-3.5 py-2.5">
-        <div className={`relative h-[88px] w-[50px] shrink-0 overflow-hidden rounded-lg ${c.run?.videoUrl ? "border border-line-strong bg-black" : "grid place-items-center border border-dashed border-line-strong bg-surface-2 text-center text-[9.5px] leading-tight text-subtle"}`}>
+        <div className={`group relative h-[88px] w-[50px] shrink-0 overflow-hidden rounded-lg ${c.run?.videoUrl ? "border border-line-strong bg-black" : "grid place-items-center border border-dashed border-line-strong bg-surface-2 text-center text-[9.5px] leading-tight text-subtle"}`}>
           {c.run?.videoUrl ? (
             <>
               <video src={c.run.videoUrl} muted loop autoPlay playsInline preload="metadata" className="h-full w-full object-cover" />
               {c.run.draft && <span className="absolute inset-x-0 bottom-0 bg-black/70 text-center text-[8.5px] font-medium text-white">THỬ</span>}
+              <DlBtn className="absolute right-0.5 top-0.5 !h-5 !w-5" title="Tải video" onClick={() => dl(c.run!.videoUrl!, `${c.id}_V${c.run!.version}.mp4`)} />
             </>
           ) : c.run?.status === "running" ? (
             <span className="px-1"><Loader2 size={16} className="mx-auto mb-0.5 animate-spin text-accent" />{Math.round(c.run.progress * 100)}%</span>
@@ -167,7 +308,7 @@ export const ClipNode = memo(function ClipNode({ data }: NodeProps) {
             <span className="font-mono normal-case">{v.chars.toLocaleString("vi-VN")} ký tự</span>
           </div>
           <p className={`line-clamp-4 text-[12px] leading-snug ${first ? "text-muted" : "italic text-subtle"}`}>
-            {first || "Chưa có prompt. Mở để soạn, hoặc nhập từ file xlsx của skill dựng phim."}
+            {first || (c.free ? "Chưa có prompt. Mở để dán hoặc gõ prompt, gõ @Tên để nối tài sản." : "Chưa có prompt. Mở để soạn, hoặc nhập từ file xlsx của skill dựng phim.")}
           </p>
         </div>
       </div>
@@ -226,4 +367,4 @@ export const FrameNode = memo(function FrameNode({ data }: NodeProps) {
   );
 });
 
-export const nodeTypes = { asset: AssetNode, voice: VoiceNode, clip: ClipNode, lane: LaneNode, frame: FrameNode };
+export const nodeTypes = { asset: AssetNode, voice: VoiceNode, clip: ClipNode, lane: LaneNode, frame: FrameNode, cimage: CImageNode, caudio: CAudioNode, ctext: CTextNode };

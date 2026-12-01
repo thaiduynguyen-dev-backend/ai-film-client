@@ -152,7 +152,7 @@ export default function ClipPanel({ view, names, nextV, onClose, onDraft, onOpts
             <Badge tone={c.status === "Nháp" ? "idle" : "info"}>{c.status}</Badge>
             <Badge tone={c.risk === "Thấp" ? "ok" : c.risk === "Trung bình" ? "warn" : "err"}>Rủi ro {c.risk}</Badge>
           </div>
-          <div className="mt-0.5 text-[12px] text-muted">Cảnh {c.scene || "—"} · {c.dur} giây · {c.shots} shot</div>
+          <div className="mt-0.5 text-[12px] text-muted">{c.free ? `Clip tự tạo · ${view.opts.dur ?? c.dur} giây` : `Cảnh ${c.scene || "—"} · ${c.dur} giây · ${c.shots} shot`}</div>
         </div>
         <button onClick={onClose} aria-label="Đóng" className="grid h-8 w-8 place-items-center rounded-lg text-muted transition hover:bg-surface-3 hover:text-fg"><X size={17} /></button>
       </div>
@@ -175,7 +175,7 @@ export default function ClipPanel({ view, names, nextV, onClose, onDraft, onOpts
                 <video src={c.run.videoUrl ?? undefined} controls loop playsInline className="mx-auto max-h-[300px] rounded-lg bg-black" />
                 <p className="mt-2 text-[11.5px] leading-snug text-subtle">Video giả để xem luồng, không gọi BytePlus và không tốn tiền. Chi phí ước tính theo bảng giá: {usd(c.run.cost)}.</p>
                 {c.run.fullConfirmed ? (
-                  <p className="mt-2 flex items-center gap-1.5 rounded-lg bg-ok/10 px-2.5 py-1.5 text-[12px] text-ok"><Check size={13} /> Khung cuối đã xác nhận, clip kế được mở khóa.</p>
+                  <p className="mt-2 flex items-center gap-1.5 rounded-lg bg-ok/10 px-2.5 py-1.5 text-[12px] text-ok"><Check size={13} /> Khung cuối đã xác nhận.</p>
                 ) : (
                   <>
                     {c.run.draft && <p className="mt-2 rounded-lg bg-warn/10 px-2.5 py-1.5 text-[12px] text-warn">Đây là bản thử 480p. Xác nhận ở đây để đi tiếp và test luồng; khi chạy thật nên tạo bản thật (bỏ chọn “Chế độ thử”) rồi mới xác nhận.</p>}
@@ -210,7 +210,7 @@ export default function ClipPanel({ view, names, nextV, onClose, onDraft, onOpts
         {/* Mô tả shot */}
         <section>
           <div className="mb-1.5 flex items-center justify-between">
-            <h3 className="text-[13px] font-semibold">Mô tả các shot <span className="font-normal text-subtle">· khối TIMELINE, tiếng Anh</span></h3>
+            <h3 className="text-[13px] font-semibold">{c.free ? "Prompt" : "Mô tả các shot"} <span className="font-normal text-subtle">{c.free ? "· dán hoặc gõ cả prompt, tiếng Anh" : "· khối TIMELINE, tiếng Anh"}</span></h3>
             <button onClick={() => insert("")} className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[12px] text-muted transition hover:bg-surface-3 hover:text-fg"><AtSign size={12} /> Gọi</button>
           </div>
           <div className="relative">
@@ -238,7 +238,7 @@ export default function ClipPanel({ view, names, nextV, onClose, onDraft, onOpts
           </div>
           <div className="mt-2">
             <div className="mb-1 flex items-center justify-between text-[11.5px]">
-              <span className="text-muted">Prompt đầy đủ · {have}/{BLOCKS.length} khối · {view.words.toLocaleString("vi-VN")} từ</span>
+              <span className="text-muted">{c.free ? "Prompt tự do" : `Prompt đầy đủ · ${have}/${BLOCKS.length} khối`} · {view.words.toLocaleString("vi-VN")} từ</span>
               <span className={`font-mono ${over ? "text-err" : "text-muted"}`}>{view.chars.toLocaleString("vi-VN")} / {LIMITS.charLimit.toLocaleString("vi-VN")}</span>
             </div>
             <div className="h-1.5 overflow-hidden rounded-full bg-surface-3"><div className={`h-full rounded-full ${over ? "bg-err" : view.chars > LIMITS.charTarget ? "bg-warn" : "bg-accent"}`} style={{ width: `${pct}%` }} /></div>
@@ -300,6 +300,8 @@ export default function ClipPanel({ view, names, nextV, onClose, onDraft, onOpts
             <Btn size="sm" icon={Undo2} variant="ghost" onClick={() => onDraft(null)}>Bỏ thay đổi</Btn>
             <Btn size="sm" icon={Save} onClick={onSave}>Lưu V{nextV}</Btn>
           </>
+        ) : c.free ? (
+          <span className="text-[12px] text-subtle">Prompt tự lưu trên canvas</span>
         ) : (
           <Link href={`/clip/edit?clip=${c.id}&view=prompt`} className="inline-flex items-center gap-1 text-[12.5px] text-muted transition hover:text-accent"><ExternalLink size={13} /> Soạn đủ 12 khối</Link>
         )}
