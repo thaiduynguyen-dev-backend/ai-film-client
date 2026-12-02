@@ -3,10 +3,11 @@
 import "@xyflow/react/dist/style.css";
 import "@/components/canvas/canvas.css";
 import { Background, BackgroundVariant, Controls, MiniMap, Panel, ReactFlow, ReactFlowProvider, useNodesState, useReactFlow, type Connection, type Edge, type Node, type Viewport } from "@xyflow/react";
-import { Camera, Check, Film, ImageIcon, LayoutGrid, Music, Type, Video, Waypoints } from "lucide-react";
+import { Camera, Check, Scissors, Film, ImageIcon, LayoutGrid, Music, Type, Video, Waypoints } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import FrameDialog from "@/components/canvas/FrameDialog";
+import VideoEditor from "@/components/canvas/VideoEditor";
+import { useTrims } from "@/lib/trims";
 import ClipPanel from "@/components/canvas/ClipPanel";
 import { CanvasCtx, type CanvasCtxValue } from "@/components/canvas/ctx";
 import { nodeTypes } from "@/components/canvas/nodes";
@@ -98,6 +99,7 @@ function CanvasInner() {
   const cs = useCanvasState();
   const toast = useToast();
   const runs = useRuns();
+  const { trims, setTrim } = useTrims();
   const { fitView } = useReactFlow();
 
   const [open, setOpen] = useState<string | null>(null);
@@ -255,7 +257,6 @@ function CanvasInner() {
       const taken = all.filter((c) => c.from?.startsWith(`${clipId} · `)).length;
       const label = at === "first" ? "đầu" : at === "last" ? "cuối" : `${at.toFixed(1)}s`;
       cs.addCustom({ id, kind: "image", name, x: pos.x + DIM.clipW + 70 + (taken % 2) * (DIM.assetW + 24), y: pos.y + 20 + Math.floor(taken / 2) * (DIM.assetH + 24), file: { key: r.key, fileName: file.name }, from: `${clipId} · ${label}` });
-      setShoot(null);
       toast({ title: `Đã chụp khung ${label} của ${clipId}`, desc: `Ảnh tên ${name}, tính là tài sản ảnh đã duyệt. Nối vào clip khác hoặc gõ @${name} trong prompt. Bấm bút trên node để đổi tên.`, tone: "success" });
     } catch (err) {
       toast({ title: "Không chụp được khung hình", desc: err instanceof Error ? err.message : "Lỗi không rõ", tone: "error" });
@@ -263,6 +264,11 @@ function CanvasInner() {
       setShooting(false);
     }
   }, [viewMap, names, project.id, getNode, cs, toast]);
+
+  const editVideo = useCallback((clipId: string) => {
+    const url = viewMap.get(clipId)?.clip.run?.videoUrl;
+    if (url) setShoot({ clip: clipId, url });
+  }, [viewMap]);
 
   const openMenu = (e: MouseEvent | React.MouseEvent, clip?: string) => {
     e.preventDefault();
@@ -294,10 +300,22 @@ function CanvasInner() {
     toast({ title: `Đã lưu ${nv.id}`, desc: "Xem trong Phiên bản của clip.", tone: "success" });
   };
 
+  // Nối và gỡ đều sửa mô tả: nối thì thêm @Tên, gỡ thì bỏ @ (giọng thì bỏ hẳn). Tham chiếu luôn khớp với @ trong mô tả.
+  const linkTo = (clip: string, name: string) => {
+    const v = viewMap.get(clip);
+    if (!v || v.refs.includes(name)) return;
+    cs.setDraft(clip, `${v.text}${v.text && !/\s$/.test(v.text) ? " " : ""}@${name}`);
+  };
+  const unlinkFrom = (clip: string, name: string) => {
+    const v = viewMap.get(clip);
+    if (!v) return;
+    const voice = names.get(name)?.kind === "voice";
+    cs.setDraft(clip, v.text.replace(new RegExp(`${voice ? "\\s?" : ""}@${name}(?![A-Za-z0-9])`, "g"), voice ? "" : name));
+  };
   const onConnect = (c: Connection) => {
     const name = nameOfSource(c.source ?? "");
     const clip = (c.target ?? "").replace(/^c:/, "");
-    if (name && clip) cs.link(clip, name);
+    if (name && clip) linkTo(clip, name);
   };
   const nameOfSource = (id: string): string | null => {
     const m = /^([av]|x):(.+)$/.exec(id);
@@ -316,7 +334,7 @@ function CanvasInner() {
     for (const e of es) {
       if (e.source.startsWith("c:")) continue;
       const [name, clip] = e.id.slice(2).split(">");
-      if (name && clip) cs.unlink(clip, name);
+      if (name && clip) unlinkFrom(clip, name);
     }
   };
 
@@ -397,7 +415,7 @@ function CanvasInner() {
                 <div className="px-3 pb-1 pt-0.5 text-[10.5px] font-medium uppercase tracking-wide text-subtle">Chụp khung hình · {menu.clip}</div>
                 <MenuItem icon={Camera} onClick={() => { const c = menu.clip!; setMenu(null); void shootFrame(c, "first"); }}>Khung đầu</MenuItem>
                 <MenuItem icon={Camera} onClick={() => { const c = menu.clip!; setMenu(null); void shootFrame(c, "last"); }}>Khung cuối</MenuItem>
-                <MenuItem icon={Camera} onClick={() => { const c = menu.clip!; const url = viewMap.get(c)?.clip.run?.videoUrl; setMenu(null); if (url) setShoot({ clip: c, url }); }}>Vị trí bất kỳ...</MenuItem>
+                <MenuItem icon={Scissors} onClick={() => { const c = menu.clip!; setMenu(null); editVideo(c); }}>Trình xem: chụp, cắt...</MenuItem>
               </>
             ) : (
               <>
@@ -410,7 +428,7 @@ function CanvasInner() {
             )}
           </div>
         )}
-        {shoot && <FrameDialog clip={shoot.clip} url={shoot.url} busy={shooting} onShoot={(t) => void shootFrame(shoot.clip, t)} onClose={() => setShoot(null)} />}
+        {shoot && <VideoEditor key={`ve-${shoot.clip}`} clip={shoot.clip} url={shoot.url} trim={trims[shoot.clip]} busy={shooting} onShoot={(t) => void shootFrame(shoot.clip, t)} onTrim={(t) => { setTrim(shoot.clip, t); toast({ title: t ? `Đã cắt ${shoot.clip}: giữ ${t[0].toFixed(1)}s đến ${t[1].toFixed(1)}s` : `Đã bỏ cắt ${shoot.clip}`, desc: t ? "Ghép và xuất sẽ dùng đoạn này. Video gốc vẫn còn, cắt lại bất cứ lúc nào." : undefined, tone: "success" }); }} onClose={() => setShoot(null)} />}
         {openView && (
           <ClipPanel
             key={openView.clip.id}
@@ -420,11 +438,13 @@ function CanvasInner() {
             onClose={() => setOpen(null)}
             onDraft={(t) => cs.setDraft(openView.clip.id, t)}
             onOpts={(o) => cs.setOpts(openView.clip.id, o)}
-            onLink={(n) => cs.link(openView.clip.id, n)}
-            onUnlink={(n) => cs.unlink(openView.clip.id, n)}
+            onLink={(n) => linkTo(openView.clip.id, n)}
+            onUnlink={(n) => unlinkFrom(openView.clip.id, n)}
             onSave={saveVer}
             onSend={() => send(openView.clip.id)}
             onConfirm={() => confirmLast(openView.clip.id)}
+            onEdit={() => editVideo(openView.clip.id)}
+            trim={trims[openView.clip.id]}
           />
         )}
       </div>

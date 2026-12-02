@@ -112,13 +112,21 @@ export function viewOfClip(
   const base: Record<string, string> = Object.fromEntries(Object.entries(base0).map(([k, v]) => [k, renameIn(v)]));
   const draft0 = saved.drafts[clip.id];
   const draft = draft0 === undefined ? undefined : renameIn(draft0);
-  const text = draft ?? base.TIMELINE ?? "";
+  // Chưa sửa gì thì hiển thị mô tả của kịch bản kèm @ ở các tên tham chiếu (để nối theo @ ngay từ đầu)
+  const seed = (t: string) => {
+    if (free) return t;
+    let out = t;
+    for (const n of uniq(clip.refs.map(mapName))) out = out.replace(new RegExp(`(?<![@A-Za-z0-9])${n}(?![A-Za-z0-9])`, "g"), `@${n}`);
+    const voice = uniq(clip.audio.map(mapName)).filter((n) => !new RegExp(`@${n}(?![A-Za-z0-9])`).test(out));
+    return voice.length ? `${out.trimEnd()}\nVoices: ${voice.map((n) => `@${n}`).join(" ")}` : out;
+  };
+  const text = draft ?? seed(base.TIMELINE ?? "");
   const pre: Record<string, string> = { ...base, TIMELINE: text };
-  const preFull = BLOCKS.map((b) => pre[b] ?? "").join("\n");
+  // Tham chiếu chỉ tính từ @Tên trong mô tả (không đếm khối REFERENCES vì khối đó tự ghép từ các tham chiếu)
+  const preFull = BLOCKS.filter((b) => b !== "REFERENCES").map((b) => pre[b] ?? "").join("\n");
 
   const mentioned = uniq(Array.from(preFull.matchAll(MENTION), (m) => m[1])).filter((n) => names.has(n));
-  const removed = saved.del[clip.id] ?? [];
-  const refs = uniq([...clip.refs.map(mapName), ...clip.audio.map(mapName), ...mentioned, ...(saved.add[clip.id] ?? [])]).filter((n) => names.has(n) && !removed.includes(n));
+  const refs = mentioned;
 
   // Khối REFERENCES tự ghép theo tham chiếu đã nối (clip tự tạo không có 12 khối nên bỏ qua)
   const refsBlock = free ? "" : composeReferences(base.REFERENCES ?? "", refs, names);
@@ -155,9 +163,6 @@ export function viewOfClip(
     const sug = Array.from(names.keys()).filter((k) => k.toLowerCase().startsWith(u.toLowerCase())).slice(0, 3);
     blockers.push(`@${u} không khớp tài sản nào${sug.length ? `, gợi ý: ${sug.join(", ")}` : ""}`);
   }
-  // Prompt nhắc @Tên mà tham chiếu đã gỡ: ảnh không được gửi đi nên model sẽ bịa nhân vật, phải chặn
-  const gone = mentioned.filter((n) => removed.includes(n));
-  if (gone.length) blockers.push(`Prompt còn nhắc ${gone.map((n) => "@" + n).join(", ")} nhưng đã gỡ khỏi tham chiếu. Nối lại hoặc xóa khỏi mô tả`);
 
   const opts = { ...DEFAULT_OPTS, ...(saved.opts[clip.id] ?? {}) };
   const model: ModelId = opts.draft ? "2.5" : opts.model;

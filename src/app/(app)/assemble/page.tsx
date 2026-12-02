@@ -8,6 +8,7 @@ import { useToast } from "@/components/Toast";
 import { useEpisode } from "@/lib/episode";
 import { MOCK_VIDEO } from "@/lib/runs";
 import { useWorkspace } from "@/lib/workspace";
+import { trimmedLen, useTrims } from "@/lib/trims";
 
 export default function Assemble() {
   const { clips, tap } = useEpisode();
@@ -18,6 +19,7 @@ export default function Assemble() {
   const [exp, setExp] = useState<{ state: "idle" | "running" | "done"; pct: number }>({ state: "idle", pct: 0 });
   const video = useRef<HTMLVideoElement>(null);
   const toast = useToast();
+  const { trims } = useTrims();
 
   const withVideo = clips.filter((c) => c.run?.videoUrl);
 
@@ -46,7 +48,7 @@ export default function Assemble() {
   const confirmed = clips.filter((c) => c.run?.fullConfirmed).length;
   const ready = withVideo.length === clips.length && confirmed === clips.length;
   const draftOnly = clips.filter((c) => c.run && !c.run.fullDone).map((c) => c.id);
-  const total = clips.reduce((s, c) => s + c.dur, 0);
+  const total = Math.round(clips.reduce((s, c) => s + trimmedLen(c.dur, trims[c.id]), 0));
   const curId = cur || withVideo[0].id;
   const idx = clips.findIndex((c) => c.id === curId);
   const current = clips[idx];
@@ -124,6 +126,8 @@ export default function Assemble() {
                   onPlay={() => setPlaying(true)}
                   onPause={() => setPlaying(false)}
                   onEnded={onEnded}
+                  onLoadedMetadata={(e) => { const t = trims[curId]; if (t) e.currentTarget.currentTime = t[0]; }}
+                  onTimeUpdate={(e) => { const t = trims[curId]; if (t && e.currentTarget.currentTime >= t[1] - 0.03 && !e.currentTarget.paused) onEnded(); }}
                   className="aspect-[9/16] w-full object-cover"
                 />
               ) : (

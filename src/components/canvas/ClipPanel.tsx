@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { AtSign, Check, ExternalLink, FlaskConical, Link2, Loader2, Mic, Save, Send, TriangleAlert, Undo2, X } from "lucide-react";
+import { AtSign, Check, Scissors, ExternalLink, FlaskConical, Link2, Loader2, Mic, Save, Send, TriangleAlert, Undo2, X } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { Badge, Btn } from "@/components/ui";
 import { useAssetUrl } from "@/lib/assetImages";
@@ -88,9 +88,12 @@ type Props = {
   onSave: () => void;
   onSend: () => void;
   onConfirm: () => void;
+  onEdit: () => void;
+  /** Đoạn giữ lại sau khi cắt, nếu đã cắt */
+  trim?: [number, number];
 };
 
-export default function ClipPanel({ view, names, nextV, onClose, onDraft, onOpts, onLink, onUnlink, onSave, onSend, onConfirm }: Props) {
+export default function ClipPanel({ view, names, nextV, onClose, onDraft, onOpts, onLink, onUnlink, onSave, onSend, onConfirm, onEdit, trim }: Props) {
   const ta = useRef<HTMLTextAreaElement>(null);
   const [mention, setMention] = useState<{ from: number; q: string } | null>(null);
   const [hi, setHi] = useState(0);
@@ -173,6 +176,10 @@ export default function ClipPanel({ view, names, nextV, onClose, onDraft, onOpts
             ) : (
               <>
                 <video src={c.run.videoUrl ?? undefined} controls loop playsInline className="mx-auto max-h-[300px] rounded-lg bg-black" />
+                <div className="mt-2 flex items-center gap-2">
+                  <Btn size="sm" icon={Scissors} onClick={onEdit}>Chụp khung hình, cắt ngắn</Btn>
+                  {trim && <span className="text-[11.5px] text-ok">Đã cắt: {trim[0].toFixed(1)}s đến {trim[1].toFixed(1)}s</span>}
+                </div>
                 <p className="mt-2 text-[11.5px] leading-snug text-subtle">Video giả để xem luồng, không gọi BytePlus và không tốn tiền. Chi phí ước tính theo bảng giá: {usd(c.run.cost)}.</p>
                 {c.run.fullConfirmed ? (
                   <p className="mt-2 flex items-center gap-1.5 rounded-lg bg-ok/10 px-2.5 py-1.5 text-[12px] text-ok"><Check size={13} /> Khung cuối đã xác nhận.</p>

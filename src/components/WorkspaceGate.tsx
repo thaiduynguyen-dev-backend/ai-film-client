@@ -20,7 +20,7 @@ export default function WorkspaceGate({ children }: { children: ReactNode }) {
   const path = usePathname();
   const [creating, setCreating] = useState(false);
 
-  if (path.startsWith("/projects")) return <>{children}</>;
+  if (path.startsWith("/projects") || path.startsWith("/guide")) return <>{children}</>;
 
   if (!hasProject) {
     return (

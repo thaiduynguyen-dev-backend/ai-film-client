@@ -23,12 +23,16 @@ export const HELP = {
       "Ảnh chưa duyệt hết thì chưa được chạy video.",
     ],
   },
+  "nav.guide": {
+    title: "Hướng dẫn",
+    body: ["Quy trình dùng tool từ kịch bản đến video cả tập, cách làm việc trên Canvas, giới hạn cần nhớ và cách xử lý lỗi thường gặp."],
+  },
   "nav.canvas": {
     title: "Canvas",
     body: [
       "Bản đồ của cả tập: bên trái là ảnh nhân vật, bối cảnh, đạo cụ và giọng; bên phải là các clip. Đường nối cho biết clip dùng tài sản nào.",
       "Kịch bản nhập xong là tool tự dựng sẵn node clip và nối tài sản theo tên. Mở một clip để soạn mô tả shot: gõ @Tên là tự nối thêm tham chiếu đúng tên tài sản.",
-      "Đường liền xanh là ảnh đã duyệt, nét đứt là ảnh chưa duyệt hoặc chưa có. Clip chỉ tạo được khi mọi ảnh đã duyệt và prompt đủ 12 khối.",
+      "Đường liền xanh là ảnh đã duyệt, nét đứt là ảnh chưa duyệt hoặc chưa có. Đường nối luôn khớp với @Tên trong mô tả: bỏ @ là gỡ. Chuột phải vào khoảng trống để thêm node văn bản, ảnh, video, âm thanh. Clip chỉ tạo được khi mọi ảnh đã duyệt và prompt đủ 12 khối.",
     ],
   },
   "nav.clip": {
