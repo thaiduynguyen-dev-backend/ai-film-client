@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useWorkspace } from "./workspace";
 import type { Asset } from "./domain";
 
@@ -191,19 +191,69 @@ export function useAllImports() {
 }
 
 export type ImportRequest =
-  | { kind: "kbtap" | "xlsx"; file: File; tap?: number }
-  | { kind: "text"; text: string };
+  | { kind: "kbtap" | "xlsx"; file: File; tap?: number; skill?: string }
+  | { kind: "text"; text: string; skill?: string };
+
+/** Một skill dựng phim có trên máy chủ (mỗi skill một thư mục trong server/skills) */
+export type SkillInfo = { id: string; name: string; version: string; format: "v9" | "v20" | "khác"; isDefault: boolean };
+
+const SKILL_KEY = (pid: string) => `afs-skill:${pid}`;
+
+/** Danh sách skill trên máy chủ và skill đang chọn cho dự án (nhớ theo dự án trong trình duyệt). */
+export function useSkills() {
+  const { project } = useWorkspace();
+  const [list, setList] = useState<SkillInfo[]>([]);
+  const [chosen, setChosen] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    let alive = true;
+    fetch("/api/imports/skills")
+      .then((r) => (r.ok ? r.json() : []))
+      .then((l: SkillInfo[]) => { if (alive) setList(l); })
+      .catch(() => { /* không có danh sách thì dùng skill mặc định của máy chủ */ });
+    return () => { alive = false; };
+  }, []);
+  // Chọn của dự án: ưu tiên lựa chọn trong phiên này, rồi tới lựa chọn đã nhớ (chỉ đọc sau khi có danh sách, tức là sau khi mount)
+  const remembered = () => { try { return localStorage.getItem(SKILL_KEY(project.id)) ?? ""; } catch { return ""; } };
+  const picked = chosen[project.id] ?? (list.length ? remembered() : "");
+
+  const skill = list.some((x) => x.id === picked) ? picked : (list.find((x) => x.isDefault) ?? list[0])?.id ?? "";
+  const pick = (id: string) => {
+    setChosen((c) => ({ ...c, [project.id]: id }));
+    try { localStorage.setItem(SKILL_KEY(project.id), id); } catch { /* chỉ mất khi tải lại */ }
+  };
+
+  /** Thêm skill từ file .skill. Trả id skill mới; ném Error tiếng Việt nếu lỗi. */
+  const add = async (file: File, replace = false) => {
+    const fd = new FormData();
+    fd.set("file", file);
+    if (replace) fd.set("replace", "1");
+    let res: Response;
+    try { res = await fetch("/api/imports/skills", { method: "POST", body: fd }); } catch { throw new Error("Không kết nối được máy chủ."); }
+    const body = await res.json().catch(() => null);
+    if (!res.ok) {
+      const m = body?.message;
+      throw Object.assign(new Error((Array.isArray(m) ? m.join(", ") : m) || `Máy chủ trả lỗi ${res.status}.`), { exists: /Đã có skill/.test(String(m)) });
+    }
+    setList(body.skills as SkillInfo[]);
+    pick(body.id as string);
+    return body.id as string;
+  };
+
+  return { list, skill, pick, add };
+}
 
 /** Gửi lên backend (qua cầu /api của Next.js). Ném Error có thông báo tiếng Việt, đọc được. */
 export async function importScript(req: ImportRequest): Promise<ImportedScript> {
   let res: Response;
   try {
     if (req.kind === "text") {
-      res = await fetch("/api/imports/script", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind: "text", text: req.text }) });
+      res = await fetch("/api/imports/script", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind: "text", text: req.text, skill: req.skill }) });
     } else {
       const fd = new FormData();
       fd.set("kind", req.kind);
       if (req.tap) fd.set("tap", String(req.tap));
+      if (req.skill) fd.set("skill", req.skill);
       fd.set("file", req.file);
       res = await fetch("/api/imports/script", { method: "POST", body: fd });
     }

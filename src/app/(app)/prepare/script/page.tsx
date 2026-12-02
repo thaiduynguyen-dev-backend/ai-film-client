@@ -4,11 +4,11 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createPortal } from "react-dom";
 import {
-  AlertOctagon, AlertTriangle, ArrowRight, Check, ClipboardPaste, FileText, FileUp, Hand, Loader2, MessageSquareQuote, Sparkles, X,
+  AlertOctagon, AlertTriangle, ArrowRight, Check, ClipboardPaste, FileText, FileUp, Hand, Plus, Loader2, MessageSquareQuote, Sparkles, X,
 } from "lucide-react";
 import { Badge, Btn, Card, Page, PageHeader, Poster } from "@/components/ui";
 import { useToast } from "@/components/Toast";
-import { importScript, useImportedScript, type ImportRequest } from "@/lib/scriptImport";
+import { importScript, useImportedScript, useSkills, type ImportRequest } from "@/lib/scriptImport";
 import { useWorkspace } from "@/lib/workspace";
 
 const beatNo = (id: string) => Number(id.replace(/\D/g, "")) || 0;
@@ -35,6 +35,8 @@ export default function Script() {
   const [pasting, setPasting] = useState(false);
   // File xlsx vừa chọn, giữ lại để đổi tập trong file mà không bắt chọn lại
   const [lastFile, setLastFile] = useState<{ file: File; kind: "kbtap" | "xlsx" } | null>(null);
+  const skills = useSkills();
+  const skillInput = useRef<HTMLInputElement>(null);
   const mdInput = useRef<HTMLInputElement>(null);
   const xlsxInput = useRef<HTMLInputElement>(null);
 
@@ -48,7 +50,7 @@ export default function Script() {
     setBusy(req.kind);
     setError("");
     try {
-      const d = await importScript(req);
+      const d = await importScript({ ...req, skill: skills.skill || undefined });
       save(d, label);
       const e = d.check.errors;
       toast({
@@ -79,6 +81,24 @@ export default function Script() {
     await run({ kind: lastFile.kind, file: lastFile.file, tap }, lastFile.file.name);
   };
 
+  const addSkill = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    try {
+      let id: string;
+      try { id = await skills.add(file); } catch (err) {
+        if (!(err as { exists?: boolean }).exists || !window.confirm(`${(err as Error).message}
+
+Ghi đè bằng file này?`)) throw err;
+        id = await skills.add(file, true);
+      }
+      toast({ title: "Đã thêm skill", desc: `${id} đã sẵn sàng và đang được chọn cho dự án này.`, tone: "success" });
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  };
+
   const checkItems = data?.check.items ?? [];
 
   return (
@@ -105,6 +125,22 @@ export default function Script() {
           </>
         }
       />
+
+      <div className="mb-4 flex flex-wrap items-center gap-2.5 text-[13px]">
+        <span className="text-muted">Skill dựng phim</span>
+        <select
+          value={skills.skill}
+          onChange={(e) => skills.pick(e.target.value)}
+          disabled={!!busy || !skills.list.length}
+          aria-label="Chọn skill dựng phim"
+          className="h-8 rounded-lg border border-line-strong bg-surface px-2 text-[13px] text-fg outline-none focus:border-accent"
+        >
+          {skills.list.map((s) => <option key={s.id} value={s.id}>{s.name}{s.version && !s.name.includes(s.version.replace("ver ", "")) ? ` (${s.version})` : ""}</option>)}
+        </select>
+        <button onClick={() => skillInput.current?.click()} disabled={!!busy} className="inline-flex h-8 items-center gap-1 rounded-lg px-2.5 text-[12.5px] text-muted transition hover:bg-black/5 hover:text-accent"><Plus size={13} /> Thêm skill (.skill)</button>
+        <input ref={skillInput} type="file" accept=".skill,.zip" hidden onChange={addSkill} />
+        <span className="text-[12px] text-subtle">Mỗi dự án nhớ skill riêng. File xlsx phải do đúng skill này tạo ra.</span>
+      </div>
 
       {error && (
         <div role="alert" className="shake no-reveal mb-5 flex items-start gap-2.5 rounded-xl border border-err/30 bg-err/5 px-4 py-3 text-[13.5px]">
