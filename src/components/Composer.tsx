@@ -1,41 +1,26 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { AlertOctagon, AlertTriangle, AtSign, ChevronDown, CircleCheck, Clock, Film, FlaskConical, Info, Layers, Music2, RectangleVertical, Save, Send, Sparkles, Volume2, VolumeX, Wallet, X } from "lucide-react";
+import { AlertOctagon, AlertTriangle, AtSign, ChevronDown, CircleCheck, Clock, Film, FlaskConical, Info, Music2, Save, Send, Sparkles, Wallet, X } from "lucide-react";
 import { Badge, Btn, Poster } from "./ui";
 import Hint from "./Hint";
 import { SHOT_COLORS } from "@/lib/palette";
 import type { HelpKey } from "@/lib/help";
 import { LIMITS, type Clip } from "@/lib/domain";
+import type { ClipOpts } from "@/lib/canvasState";
 import { useEpisode } from "@/lib/episode";
 import { useWorkspace } from "@/lib/workspace";
 import type { Shot } from "@/lib/shots";
 import { useProject } from "@/lib/store";
 import {
-  ARK_MODELS, DURATION_AUTO, MODEL_LIST, MODES, PROMPT_WORDS_RECOMMENDED, RATIOS, RATIO_LABEL, costOf, tokensOf, usd,
-  type Mode, type ModelId, type Ratio, type Resolution,
+  ARK_MODELS, MODEL_LIST, PROMPT_WORDS_RECOMMENDED, costOf, tokensOf, usd,
+  type ModelId, type Resolution,
 } from "@/lib/ark";
 
 const fmt = (n: number) => n.toLocaleString("vi-VN");
-const SPENT_SO_FAR = 0; // tổng đã tiêu: sẽ cộng từ token thật của các lần chạy khi nối backend
-const usd4 = (n: number) => `$${n.toFixed(4).replace(".", ",")}`;
 
 type Opt = { name: string; kind: "ref" | "audio" };
-
-/** Mọi thông số của lần gửi, để trang gọi API (hoặc backend) dùng đúng giá trị người dùng đã chọn. */
-export type SendOpts = {
-  draft: boolean;
-  model: ModelId;
-  mode: Mode;
-  resolution: Resolution;
-  ratio: Ratio;
-  /** giây, hoặc -1 = model tự chọn */
-  duration: number;
-  format: "mp4" | "mov";
-  generateAudio: boolean;
-};
 
 type Props = {
   clip: Clip;
@@ -49,26 +34,25 @@ type Props = {
   parentLocked: boolean;
   nextV: number;
   dirtyCount: number;
-  onSend: (opts: SendOpts) => void;
+  /** Thông số gửi dùng chung với Canvas: đổi ở đây thì Canvas cũng đổi theo */
+  opts: ClipOpts;
+  onOpts: (o: Partial<ClipOpts>) => void;
   onLight: () => void;
   onSave: () => void;
 };
 
 /** Khung soạn một clip: shot → mô tả có @ tham chiếu → thanh thông số theo ModelArk → một nút chính. */
-export default function Composer({ clip, shots, text, onText, total, words, over, parent, parentLocked, nextV, dirtyCount, onSend, onLight, onSave }: Props) {
+export default function Composer({ clip, shots, text, onText, total, words, over, parent, parentLocked, nextV, dirtyCount, opts, onOpts, onLight, onSave }: Props) {
   const { frames } = useProject();
   const { project } = useWorkspace();
   const { assets } = useEpisode();
-  const [modelId, setModelId] = useState<ModelId>("2.5");
-  const [res, setRes] = useState<Resolution>("720p");
-  const [audio, setAudio] = useState(true);
-  const [draftOn, setDraftOn] = useState(false);
-  const [mode, setMode] = useState<Mode>("omni");
-  const [durSel, setDurSel] = useState<number>(clip.dur); // -1 = tự động
-  const [ratio, setRatio] = useState<Ratio>((RATIOS as readonly string[]).includes(project.ratio) ? (project.ratio as Ratio) : "9:16");
-  const [formatSel, setFormatSel] = useState<"mp4" | "mov">("mp4");
-  const [confirming, setConfirming] = useState(false);
+  // Model, độ phân giải, độ dài, chế độ thử: dùng chung với Canvas (đổi ở đâu cũng áp dụng cho cả hai)
+  const modelId: ModelId = opts.model;
+  const res: Resolution = opts.res;
+  const draftOn = opts.draft;
+  const durSel = opts.dur ?? clip.dur;
   const [full, setFull] = useState(false);
+  const [showWarns, setShowWarns] = useState(false);
   const [menu, setMenu] = useState<{ q: string; at: number } | null>(null);
   const [hi, setHi] = useState(0);
   const ta = useRef<HTMLTextAreaElement>(null);
@@ -88,37 +72,29 @@ export default function Composer({ clip, shots, text, onText, total, words, over
 
   const errors = clip.checks.filter((c) => c.level === "ERROR");
   const warns = clip.checks.filter((c) => c.level === "WARN");
-  // Tự động (smart time) và tỉ lệ tự động: chưa biết trước, ước tính theo độ dài kịch bản và tỉ lệ của dự án
-  const durAuto = durSel === DURATION_AUTO;
-  const durCost = durAuto ? clip.dur : durSel;
-  const ratioCost = ratio === "adaptive" ? project.ratio : ratio;
-  const tokens = tokensOf(durCost, resolution, ratioCost);
-  const cost = costOf(modelId, resolution, ratioCost, durCost);
-  const finalCost = costOf(modelId, finalRes, ratioCost, durCost);
-
-  // Ảnh và audio thật sự được gửi theo chế độ đã chọn
-  const sentRefs = mode === "omni" ? clip.refs : mode === "first" ? clip.refs.slice(0, 1) : mode === "first_last" ? clip.refs.slice(0, 2) : [];
-  const sentAudio = mode === "omni" ? clip.audio : [];
-  const format: "mp4" | "mov" = modelId === "2.0" ? "mp4" : formatSel;
-  const durOptions = [DURATION_AUTO, ...Array.from({ length: model.dur[1] - model.dur[0] + 1 }, (_, i) => model.dur[0] + i)];
+  // Tỉ lệ khung theo dự án; ảnh/audio gửi theo gói của clip (Omni reference); MP4 có âm thanh. Cố định, giống Canvas.
+  const ratioCost = project.ratio;
+  const tokens = tokensOf(durSel, resolution, ratioCost);
+  const cost = costOf(modelId, resolution, ratioCost, durSel);
+  const finalCost = costOf(modelId, finalRes, ratioCost, durSel);
+  const sentRefs = clip.refs;
+  const sentAudio = clip.audio;
+  const durOptions = Array.from({ length: model.dur[1] - model.dur[0] + 1 }, (_, i) => model.dur[0] + i);
   const approved = (s: Shot) => frames.some((f) => f.id === `${s.id}-e` && f.approved);
 
   /* ----- Kiểm theo giới hạn của ModelArk: chặn gửi ----- */
   const spec: string[] = [];
   if (sentRefs.length > model.maxImages) spec.push(`${sentRefs.length} ảnh tham chiếu, ${model.label} nhận tối đa ${model.maxImages}.`);
   if (sentAudio.length > model.maxAudio) spec.push(`${sentAudio.length} audio tham chiếu, ${model.label} nhận tối đa ${model.maxAudio}.`);
-  if (!durAuto && (durSel < model.dur[0] || durSel > model.dur[1])) spec.push(`${model.label} chỉ nhận ${model.dur[0]}–${model.dur[1]} giây, đang chọn ${durSel}s.`);
-  if (mode === "omni" && !model.audioOnly && sentRefs.length === 0) spec.push(`${model.label} ở chế độ Omni reference cần ít nhất một ảnh hoặc video tham chiếu.`);
-  if (mode === "first" && clip.refs.length < 1) spec.push("Chế độ khung đầu cần ít nhất một ảnh tham chiếu.");
-  if (mode === "first_last" && clip.refs.length < 2) spec.push("Chế độ khung đầu và cuối cần ít nhất hai ảnh tham chiếu.");
-  if ((mode === "first" || mode === "first_last") && modelId !== "2.0" && ratio !== "adaptive") spec.push("Chế độ khung đầu của Seedance 2.5 chỉ nhận tỉ lệ Tự động. Đổi tỉ lệ sang Tự động.");
-  if (formatSel === "mov" && modelId === "2.0") spec.push("Định dạng MOV chỉ có ở Seedance 2.5.");
-  const durMismatch = !durAuto && durSel !== clip.dur;
+  if (durSel < 1 || durSel > model.dur[1]) spec.push(`${model.label} chỉ nhận ${model.dur[0]}–${model.dur[1]} giây, đang chọn ${durSel}s.`);
+  if (!model.audioOnly && sentRefs.length === 0) spec.push(`${model.label} cần ít nhất một ảnh hoặc video tham chiếu.`);
+  const durMismatch = durSel !== clip.dur;
 
   /* Ảnh nhân vật tải lên trực tiếp có thể bị chặn nếu là mặt người thật */
   const risky = clip.refs.filter((r) => assets.some((a) => a.name === r && a.type === "Nhân vật" && a.src === "upload"));
   const wordsOver = words > PROMPT_WORDS_RECOMMENDED;
   const emptyPrompt = total === 0;
+  const nWarn = (durMismatch ? 1 : 0) + (wordsOver ? 1 : 0) + risky.length + warns.length;
   const anyNote = emptyPrompt || errors.length > 0 || warns.length > 0 || over || parentLocked || spec.length > 0 || wordsOver || risky.length > 0 || durMismatch;
 
   const detect = (value: string, caret: number) => {
@@ -163,7 +139,8 @@ export default function Composer({ clip, shots, text, onText, total, words, over
     if (clip.status === "Bị chặn") return <Btn variant="primary" icon={Sparkles} onClick={onLight}>Tạo bản nhẹ V{nextV}</Btn>;
     if (clip.status === "Thành công") return <Link href={`/clip/confirm?clip=${clip.id}`}><Btn variant="primary" icon={CircleCheck}>Duyệt khung cuối</Btn></Link>;
     if (blocked) return <Btn variant="primary" disabled icon={AlertOctagon}>{emptyPrompt ? "Soạn prompt trước" : over ? "Vượt giới hạn ký tự" : spec.length ? "Sửa thông số trước" : `Sửa ${errors.length} lỗi trước`}</Btn>;
-    return <Btn variant="primary" icon={draft ? FlaskConical : Send} onClick={() => setConfirming(true)}>{draft ? "Tạo bản thử" : "Tạo clip"}</Btn>;
+    // Bấm gửi nằm ở Canvas (chỗ có công tắc mô phỏng/gửi thật và hộp xác nhận tiền)
+    return <Link href="/canvas"><Btn variant="primary" icon={draft ? FlaskConical : Send}>{draft ? "Tạo bản thử ở Canvas" : "Tạo clip ở Canvas"}</Btn></Link>;
   })();
 
   /* ----- Bản xem trước request gửi BytePlus ----- */
@@ -171,26 +148,52 @@ export default function Composer({ clip, shots, text, onText, total, words, over
     model: model.apiId,
     content: [
       { type: "text", text: `(prompt 12 khối, ${fmt(total)} ký tự)` },
-      ...sentRefs.slice(0, 4).map((r, i) => ({
-        type: "image_url", image_url: { url: `asset://${r}` },
-        role: mode === "omni" ? "reference_image" : mode === "first" || i === 0 ? "first_frame" : "last_frame",
-      })),
+      ...sentRefs.slice(0, 4).map((r) => ({ type: "image_url", image_url: { url: `asset://${r}` }, role: "reference_image" })),
       ...(sentRefs.length > 4 ? [`… +${sentRefs.length - 4} ảnh`] : []),
       ...sentAudio.map((a) => ({ type: "audio_url", audio_url: { url: `https://…/${a}.mp3` }, role: "reference_audio" })),
     ],
-    ratio,
+    ratio: ratioCost,
     resolution,
     duration: durSel,
-    ...(format === "mov" ? { output_format: "mov" } : {}),
-    generate_audio: audio,
+    generate_audio: true,
     return_last_frame: true,
     ...(draft ? { draft: true } : {}),
     watermark: false,
-    callback_url: "https://<tên miền tool>/api/seedance/callback",
   };
+
+  /* ----- Việc cần làm: nói thẳng đang ở bước nào và bấm gì tiếp ----- */
+  const stage = clip.status === "Thành công" ? 3 : clip.status === "Đang chạy" ? 2 : 1;
+  const STEPS = ["Soạn prompt", "Tạo clip", "Duyệt khung cuối", "Làm clip kế"];
+  const todo = (() => {
+    if (parentLocked && parent) return { tone: "warn", title: `Chưa làm được clip này: ${parent.id} chưa duyệt khung cuối`, text: `Clip này nối tiếp từ cuối ${parent.id}. Vào ${parent.id}, xem video, nếu ổn thì bấm Duyệt khung cuối.` };
+    if (clip.status === "Đang chạy") return { tone: "info", title: "Clip đang được tạo", text: "Chờ xong rồi quay lại đây. Bạn có thể mở trang khác." };
+    if (clip.status === "Thành công") return { tone: "ok", title: "Clip đã có video", text: "Bấm Xem video ở trên. Nếu ảnh cuối ổn, bấm Duyệt khung cuối để mở khoá clip kế. Bấm Duyệt không tốn tiền." };
+    if (clip.status === "Bị chặn" || clip.status === "Lỗi") return { tone: "err", title: clip.status === "Bị chặn" ? "BytePlus chặn clip này (kiểm duyệt)" : "Tạo clip bị lỗi", text: "Không bị tính tiền. Sửa prompt cho nhẹ hơn rồi tạo lại." };
+    if (blocked) return { tone: "err", title: "Chưa gửi được: còn lỗi cần sửa", text: "Các lỗi màu đỏ nằm ở cuối trang. Sửa xong nút Tạo clip sẽ sáng." };
+    return { tone: "info", title: "Bước tiếp: tạo clip", text: "Đọc lại prompt bên dưới, chọn thông số, rồi bấm Tạo clip ở Canvas. Lần đầu nên tick Chế độ thử (480p, rẻ)." };
+  })();
 
   return (
     <div className="space-y-5">
+      {/* 0. Việc cần làm */}
+      <div className={`rounded-2xl border p-4 ${todo.tone === "ok" ? "border-ok/30 bg-ok/5" : todo.tone === "err" ? "border-err/30 bg-err/5" : todo.tone === "warn" ? "border-warn/30 bg-warn/5" : "border-accent/30 bg-accent/5"}`}>
+        <ol className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[12px]">
+          {STEPS.map((t, i) => {
+            const n = i + 1;
+            const state = n < stage ? "done" : n === stage ? "now" : "next";
+            return (
+              <li key={t} className="flex items-center gap-1.5">
+                <span className={`flex h-5 w-5 items-center justify-center rounded-full text-[11px] font-semibold ${state === "done" ? "bg-ok text-white" : state === "now" ? "bg-accent text-white" : "bg-surface-3 text-subtle"}`}>{state === "done" ? "✓" : n}</span>
+                <span className={state === "now" ? "font-semibold text-fg" : "text-muted"}>{t}</span>
+                {n < STEPS.length && <span className="mx-1 text-subtle">›</span>}
+              </li>
+            );
+          })}
+        </ol>
+        <p className="mt-2.5 text-[14px] font-semibold">{todo.title}</p>
+        <p className="mt-0.5 text-[13px] text-muted">{todo.text}</p>
+      </div>
+
       {/* 1. Các shot */}
       <div>
         <div className="mb-2 flex items-baseline justify-between">
@@ -285,52 +288,23 @@ export default function Composer({ clip, shots, text, onText, total, words, over
             label={model.label}
             title="Model"
             value={modelId}
-            onChange={(v) => setModelId(v)}
+            onChange={(v) => onOpts({ model: v })}
             options={MODEL_LIST.map((m) => ({ value: m.key, label: m.label, sub: m.note, right: `$${String(m.price["720p"]).replace(".", ",")}/M` }))}
           />
-          </WithHint>
-          <WithHint k="c.omni">
-            <Select
-              icon={Layers}
-              label={MODES.find((m) => m.value === mode)!.label}
-              title="Chế độ đầu vào"
-              value={mode}
-              onChange={(v) => setMode(v)}
-              options={MODES.map((m) => ({ value: m.value, label: m.label, sub: m.sub }))}
-            />
           </WithHint>
           <WithHint k="c.duration">
             <Select
               icon={Clock}
-              label={durAuto ? "Tự động" : `${durSel}s`}
+              label={`${durSel}s`}
               title="Thời lượng"
               value={String(durSel)}
-              onChange={(v) => setDurSel(Number(v))}
+              onChange={(v) => onOpts({ dur: Number(v) })}
               options={durOptions.map((d) => ({
                 value: String(d),
-                label: d === DURATION_AUTO ? "Tự động (model chọn)" : `${d} giây`,
+                label: `${d} giây`,
                 sub: d === clip.dur ? "Theo kịch bản" : undefined,
-                right: d === DURATION_AUTO ? undefined : usd(costOf(modelId, resolution, ratioCost, d)),
+                right: usd(costOf(modelId, resolution, ratioCost, d)),
               }))}
-            />
-          </WithHint>
-          <WithHint k="c.ratio">
-            <Select
-              icon={RectangleVertical}
-              label={RATIO_LABEL[ratio]}
-              title="Tỉ lệ khung"
-              value={ratio}
-              onChange={(v) => setRatio(v)}
-              options={RATIOS.map((r) => ({ value: r, label: RATIO_LABEL[r], sub: r === project.ratio ? "Theo dự án" : r === "adaptive" ? "Theo ảnh khung đầu" : undefined }))}
-            />
-          </WithHint>
-          <WithHint k="c.format">
-            <Select
-              label={format.toUpperCase()}
-              title="Định dạng video"
-              value={formatSel}
-              onChange={(v) => setFormatSel(v)}
-              options={[{ value: "mp4", label: "MP4" }, { value: "mov", label: "MOV", sub: "Chỉ Seedance 2.5" }]}
             />
           </WithHint>
           <WithHint k="c.resolution">{draft ? (
@@ -340,26 +314,18 @@ export default function Composer({ clip, shots, text, onText, total, words, over
               label={resolution}
               title="Độ phân giải"
               value={resolution}
-              onChange={(v) => setRes(v)}
+              onChange={(v) => onOpts({ res: v })}
               options={model.resolutions.map((r) => ({ value: r, label: r, right: usd(costOf(modelId, r, project.ratio, clip.dur)) }))}
             />
           )}</WithHint>
           <WithHint k="c.draft"><button
-            onClick={() => setDraftOn((d) => !d)}
+            onClick={() => onOpts({ draft: !draftOn })}
             aria-pressed={draft}
             disabled={modelId !== "2.5"}
             title={modelId === "2.5" ? "Draft: chạy thử 480p để duyệt ý tưởng trước khi chạy bản chính" : "Chế độ thử chỉ có ở Seedance 2.5"}
             className={`inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-[12.5px] font-medium transition disabled:cursor-not-allowed disabled:opacity-40 ${draft ? "border-accent/40 bg-accent/10 text-accent" : "border-line bg-surface-2 text-muted hover:border-accent"}`}
           >
             <FlaskConical size={13} /> Chế độ thử
-          </button></WithHint>
-          <WithHint k="c.audio"><button
-            onClick={() => setAudio((a) => !a)}
-            aria-pressed={audio}
-            title="generate_audio: tự sinh âm thanh và thoại"
-            className={`inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-[12.5px] font-medium transition ${audio ? "border-accent/40 bg-accent/10 text-accent" : "border-line bg-surface-2 text-muted"}`}
-          >
-            {audio ? <Volume2 size={13} /> : <VolumeX size={13} />} Âm thanh
           </button></WithHint>
 
           <div className="ml-auto flex items-center gap-3">
@@ -371,6 +337,7 @@ export default function Composer({ clip, shots, text, onText, total, words, over
             {primary}
           </div>
         </div>
+        <p className="mt-2.5 text-[11.5px] text-subtle">Model, độ dài, độ phân giải và Chế độ thử ở đây dùng chung với Canvas. Mặc định còn lại: Omni reference, tỉ lệ {project.ratio} theo dự án, MP4, có âm thanh.</p>
       </div>
 
       {/* 4. Cảnh báo ngay tại khung soạn */}
@@ -381,10 +348,19 @@ export default function Composer({ clip, shots, text, onText, total, words, over
           {over && <Note tone="err" text={`Tổng ${fmt(total)} ký tự, vượt giới hạn ${fmt(LIMITS.charLimit)}. Cắt theo Phụ lục A, không cắt Lighting, HARD RULES, CAST RULES.`} />}
           {spec.map((t) => <Note key={t} tone="err" code="ARK" text={t} />)}
           {errors.map((k, i) => <Note key={"e" + i} tone="err" code={k.code} text={k.msg} where={k.where} />)}
-          {durMismatch && <Note tone="warn" code="ARK" text={`Thời lượng gửi ${durSel}s khác timeline trong kịch bản (kết thúc ở ${clip.dur}s). Prompt có mốc giây cố định, đổi độ dài có thể làm lệch các cú cắt.`} />}
-          {wordsOver && <Note tone="warn" code="ARK" text={`Prompt khoảng ${fmt(words)} từ. BytePlus khuyến nghị tối đa ${fmt(PROMPT_WORDS_RECOMMENDED)} từ tiếng Anh, dài hơn model có thể bỏ sót chi tiết.`} />}
-          {risky.map((r) => <Note key={r} tone="warn" code="ARK" text={`${r} là ảnh tải lên trực tiếp. Nếu giống mặt người thật, BytePlus sẽ chặn (PrivacyInformation). Dùng ảnh do model tạo hoặc asset:// đã cấp phép.`} />)}
-          {warns.map((k, i) => <Note key={"w" + i} tone="warn" code={k.code} text={k.msg} where={k.where} />)}
+          {nWarn > 0 && (
+            <li>
+              <button onClick={() => setShowWarns((o) => !o)} aria-expanded={showWarns} className="flex w-full items-center gap-2 rounded-lg border border-warn/30 bg-warn/5 px-3 py-2 text-left text-[13px]">
+                <AlertTriangle size={15} className="shrink-0 text-warn" />
+                <span className="flex-1">{nWarn} lưu ý (không chặn gửi). {showWarns ? "Bấm để thu gọn." : "Bấm để xem."}</span>
+                <ChevronDown size={14} className={`text-subtle transition ${showWarns ? "rotate-180" : ""}`} />
+              </button>
+            </li>
+          )}
+          {showWarns && durMismatch && <Note tone="warn" code="ARK" text={`Thời lượng gửi ${durSel}s khác timeline trong kịch bản (kết thúc ở ${clip.dur}s). Prompt có mốc giây cố định, đổi độ dài có thể làm lệch các cú cắt.`} />}
+          {showWarns && wordsOver && <Note tone="warn" code="ARK" text={`Prompt khoảng ${fmt(words)} từ. BytePlus khuyến nghị tối đa ${fmt(PROMPT_WORDS_RECOMMENDED)} từ tiếng Anh, dài hơn model có thể bỏ sót chi tiết.`} />}
+          {showWarns && risky.map((r) => <Note key={r} tone="warn" code="ARK" text={`${r} là ảnh tải lên trực tiếp. Nếu giống mặt người thật, BytePlus sẽ chặn (PrivacyInformation). Dùng ảnh do model tạo hoặc asset:// đã cấp phép.`} />)}
+          {showWarns && warns.map((k, i) => <Note key={"w" + i} tone="warn" code={k.code} text={k.msg} where={k.where} />)}
         </ul>
       )}
       {!anyNote && (
@@ -420,91 +396,7 @@ export default function Composer({ clip, shots, text, onText, total, words, over
           </div>
         </div>
       </div>
-      <ConfirmSend
-        open={confirming}
-        onClose={() => setConfirming(false)}
-        onConfirm={() => {
-          setConfirming(false);
-          onSend({ draft, model: modelId, mode, resolution, ratio, duration: durSel, format, generateAudio: audio });
-        }}
-        title={draft ? "Xác nhận tạo bản thử" : `Xác nhận tạo ${clip.id}`}
-        rows={[
-          ["Model", model.label],
-          ["Chế độ", MODES.find((m) => m.value === mode)!.label],
-          ["Tỉ lệ", ratio === "adaptive" ? "Tự động (theo khung đầu)" : ratio],
-          ["Độ phân giải", draft ? "480p (bản thử)" : resolution],
-          ["Thời lượng", durAuto ? "Tự động (model chọn)" : `${durSel} giây`],
-          ["Định dạng", format.toUpperCase()],
-          ["Âm thanh", audio ? "Bật" : "Tắt"],
-          ["Tham chiếu", `${sentRefs.length} ảnh, ${sentAudio.length} audio`],
-          ["Số video tạo", "1"],
-        ]}
-        tokens={tokens}
-        cost={cost}
-        spent={SPENT_SO_FAR}
-        note={[
-          durAuto ? `Độ dài do model chọn nên chưa biết trước. Ước tính theo ${clip.dur} giây.` : "",
-          ratio === "adaptive" ? `Tỉ lệ tự động nên ước tính theo ${project.ratio}.` : "",
-          draft ? `Bản chính sau đó ≈ ${usd4(finalCost)} ở ${finalRes}, tính riêng.` : "",
-        ].filter(Boolean).join(" ") || undefined}
-      />
     </div>
-  );
-}
-
-/** Hộp xác nhận trước khi gửi: đủ thông số, token, tiền ước tính và tổng đã tiêu. */
-function ConfirmSend({ open, onClose, onConfirm, title, rows, tokens, cost, spent, note }: {
-  open: boolean; onClose: () => void; onConfirm: () => void; title: string;
-  rows: [string, string][]; tokens: number; cost: number; spent: number; note?: string;
-}) {
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
-
-  if (!open || typeof document === "undefined") return null;
-  return createPortal(
-    <div className="overlay-in fixed inset-0 z-[80] flex items-start justify-center bg-[rgb(10_12_24/0.45)] px-4 pt-[12vh] backdrop-blur-sm" onMouseDown={onClose}>
-      <div
-        role="dialog"
-        aria-label="Xác nhận tạo clip"
-        onMouseDown={(e) => e.stopPropagation()}
-        className="palette-in w-full max-w-[440px] rounded-2xl border border-line-strong bg-surface p-5 shadow-[0_40px_90px_-30px_rgb(10_12_24/0.6)]"
-      >
-        <h3 className="text-[16px] font-semibold">{title}</h3>
-        <p className="mt-1 text-[13px] text-muted">Kiểm lại thông số. Lần gửi này tốn tiền thật.</p>
-
-        <dl className="mt-4 divide-y divide-line rounded-xl border border-line bg-surface-2/60 text-[13px]">
-          {rows.map(([k, v]) => (
-            <div key={k} className="flex items-center justify-between px-3.5 py-2">
-              <dt className="text-muted">{k}</dt>
-              <dd className="font-medium">{v}</dd>
-            </div>
-          ))}
-        </dl>
-
-        <div className="mt-4 rounded-xl border border-line bg-surface-2/60 p-3.5">
-          <div className="flex items-baseline justify-between">
-            <span className="text-[12.5px] text-muted">Ước tính</span>
-            <span className="font-mono text-[15px] font-semibold tabular-nums">{fmt(tokens)} token / {usd4(cost)}</span>
-          </div>
-          <div className="mt-2 flex items-baseline justify-between text-[12.5px]">
-            <span className="text-muted">Tổng đã tiêu</span>
-            <span className="tabular-nums">{usd(spent)} → {usd(spent + cost)} sau lần này</span>
-          </div>
-          {note && <p className="mt-2 text-[12px] text-muted">{note}</p>}
-          <p className="mt-2 text-[11.5px] text-subtle">Số thật lấy từ token API trả về sau khi chạy xong. Video bị kiểm duyệt chặn không bị tính tiền.</p>
-        </div>
-
-        <div className="mt-5 flex justify-end gap-2">
-          <Btn onClick={onClose}>Hủy</Btn>
-          <Btn variant="primary" icon={Send} autoFocus onClick={onConfirm}>Xác nhận và gửi</Btn>
-        </div>
-      </div>
-    </div>,
-    document.body,
   );
 }
 

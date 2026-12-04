@@ -6,7 +6,7 @@ import { Badge, Btn, Page, PageHeader, Poster, Stat } from "@/components/ui";
 import FrameThumb from "@/components/FrameThumb";
 import { buildLinks, type Link as ChainLink } from "@/lib/continuity";
 import { useEpisode } from "@/lib/episode";
-import { SIZE_CLASS_LABEL, shots as allShots } from "@/lib/shots";
+import { SIZE_CLASS_LABEL, previewFrame, shots as allShots } from "@/lib/shots";
 import { useProject } from "@/lib/store";
 
 const statusTone = { "Thành công": "ok", "Bị chặn": "err", "Nháp": "idle", "Sẵn sàng": "info", "Đang chạy": "info", "Lỗi": "err" } as const;
@@ -116,7 +116,7 @@ export default function Continuity() {
                   {list.length === 0 && <p className="px-4 py-5 text-[12.5px] text-muted">Chưa có shot. Shot có khi prompt của clip được soạn.</p>}
                   <ol className="p-3">
                     {list.map((sh, i) => {
-                      const end = frames.find((f) => f.id === `${sh.id}-e`);
+                      const end = previewFrame(frames, sh.id);
                       const into = i === 0 ? incomingCross : byTo.get(sh.id);
                       const lv = level(into);
                       return (

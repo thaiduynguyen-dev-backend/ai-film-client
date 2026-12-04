@@ -34,7 +34,7 @@ const STEPS: Step[] = [
   {
     n: 6, title: "Tạo bản thử rồi tạo clip thật", where: "Canvas", href: "/canvas",
     body: <>Bật <b>Chế độ thử</b> để tạo bản 480p rẻ, xem prompt có ổn không. Ổn thì bỏ chế độ thử và bấm <b>Tạo clip</b> để ra bản thật. Xem video ngay trên node hoặc ở bảng bên phải, rồi bấm <b>Xác nhận khung cuối</b>.</>,
-    tip: "Hiện tại bước này chạy mô phỏng, xem mục “Điều đang là giả” bên dưới.",
+    tip: "Mặc định là mô phỏng (video giả, không tốn tiền). Muốn gửi thật, bấm nhãn ở thanh đầu Canvas để bật “Gửi thật BytePlus”; mỗi lần gửi đều hỏi xác nhận kèm số tiền ước tính.",
   },
   {
     n: 7, title: "Xem lại từng clip", where: "Clip › Shots, Khung hình, Xác nhận cuối clip", href: "/clip/edit?view=shots",
@@ -87,8 +87,8 @@ export default function Guide() {
       />
 
       <div className="mb-8 rounded-xl border border-warn/30 bg-warn/10 px-5 py-4 text-[13.5px] leading-relaxed text-fg">
-        <div className="mb-1 flex items-center gap-2 font-semibold text-warn"><TriangleAlert size={16} /> Điều đang là giả (chế độ mô phỏng)</div>
-        Bấm <b>Tạo clip</b> hiện chỉ chạy thử vài giây rồi ra một video mẫu: <b>chưa gọi BytePlus, chưa tốn tiền</b>, video chưa phản ánh nội dung prompt. Ghép và xuất cũng ra file mẫu. Phần gửi thật sẽ nối sau; mọi bước chuẩn bị (nhập kịch bản, ảnh, giọng, nối tham chiếu, kiểm prompt) là thật.
+        <div className="mb-1 flex items-center gap-2 font-semibold text-warn"><TriangleAlert size={16} /> Điều cần biết về chế độ mô phỏng và gửi thật</div>
+        Mặc định <b>Tạo clip</b> chỉ chạy thử vài giây rồi ra video mẫu: <b>không gọi BytePlus, không tốn tiền</b>. Nhãn ở thanh đầu Canvas cho biết đang ở chế độ nào; bấm nhãn để bật <b>Gửi thật BytePlus</b> (cần máy chủ đã có khóa và R2, mọi ảnh và audio tham chiếu phải đã tải lên). Gửi thật <b>tốn tiền thật</b>, mỗi lần đều hỏi xác nhận kèm số tiền ước tính. Ghép và xuất vẫn ra file mẫu (FFmpeg chưa nối).
       </div>
 
       <h2 className="mb-3 text-[17px] font-semibold tracking-tight">Quy trình 9 bước</h2>

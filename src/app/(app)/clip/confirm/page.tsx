@@ -1,5 +1,6 @@
 "use client";
 
+import { ClipPicker } from "@/components/SectionTabs";
 import { MARKER_COLORS } from "@/lib/palette";
 import { Download, LockOpen, ScanEye, TriangleAlert, ScanFace } from "lucide-react";
 import { Badge, Btn, Page, PageHeader, Poster } from "@/components/ui";
@@ -66,6 +67,7 @@ export default function FinalFrames() {
 
   return (
     <Page>
+      <div className="mb-4"><ClipPicker /></div>
       <PageHeader icon={ScanFace} help="tab.confirm"
         eyebrow="Bước 6 · Chạy và sửa"
         title="Xác nhận cuối clip"

@@ -35,13 +35,21 @@ export type Check = { code: string; level: "ERROR" | "WARN"; msg: string; where:
 
 /** Kết quả lần chạy mới nhất của clip (hiện là mô phỏng, xem lib/runs.ts) */
 export type ClipRun = {
-  id: string; version: number; draft: boolean; status: "running" | "succeeded"; progress: number;
+  id: string; version: number; draft: boolean; status: "running" | "succeeded" | "failed"; progress: number;
   cost: number; model: string; res: string; dur: number; videoUrl: string | null;
   /** Số lần đã chạy */
   count: number;
   /** Đã có bản chạy thật (không phải bản thử) thành công, và đã xác nhận khung cuối chưa */
   fullDone: boolean; fullConfirmed: boolean;
   simulated: boolean;
+  /** Mã lần gửi thật dùng để ghép tập: bản thật (không phải bản thử) mới nhất, không có thì bản thử mới nhất */
+  exportTaskId?: string;
+  /** exportTaskId đang là bản thử 480p */
+  exportDraft?: boolean;
+  /** Khung cuối do BytePlus trả về (chỉ clip gửi thật) */
+  lastFrameUrl?: string;
+  /** Lý do khi clip gửi thật không thành công (lỗi, bị chặn kiểm duyệt, hủy) */
+  error?: { code: string; message: string };
 };
 
 export type Clip = {

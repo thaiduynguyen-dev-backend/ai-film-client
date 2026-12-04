@@ -1,5 +1,6 @@
 "use client";
 
+import { ClipPicker } from "@/components/SectionTabs";
 import { Suspense, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import {
@@ -12,7 +13,7 @@ import { useToast } from "@/components/Toast";
 import { MODEL_LIST, type ModelId } from "@/lib/ark";
 import { coverage, fmtT } from "@/lib/continuity";
 import { useEpisode } from "@/lib/episode";
-import { FRAME_SOURCE_LABEL, SIZE_CLASS_LABEL, shots as allShots, videoOf, type SizeClass } from "@/lib/shots";
+import { FRAME_SOURCE_LABEL, SIZE_CLASS_LABEL, shots as allShots, previewFrame, videoOf, type SizeClass } from "@/lib/shots";
 import { useProject } from "@/lib/store";
 import { useClipParam } from "@/lib/useClip";
 
@@ -87,6 +88,7 @@ function FramesInner() {
 
   return (
     <Page wide>
+      <div className="mb-4"><ClipPicker /></div>
       <PageHeader icon={Layers} help="tab.frames"
         eyebrow="Kho khung hình"
         title="Khung hình và góc máy"
@@ -118,7 +120,7 @@ function FramesInner() {
             <div className="mb-2 text-[13px] font-medium">Shot của {source}</div>
             <div className="flex gap-3 overflow-x-auto pb-2">
               {srcShots.map((s) => {
-                const end = frames.find((f) => f.id === `${s.id}-e`);
+                const end = previewFrame(frames, s.id);
                 const on = s.id === shotId;
                 const inPack = (packs[target] ?? []).some((id) => frames.find((f) => f.id === id)?.shot === s.id);
                 return (

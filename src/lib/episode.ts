@@ -88,7 +88,7 @@ export function deriveEpisode(stored: Stored | null, ratio: string, runs: Record
     if (!r) continue;
     c.run = r;
     c.versions = r.count;
-    c.status = r.status === "running" ? "Đang chạy" : r.fullDone ? "Thành công" : "Nháp";
+    c.status = r.status === "running" ? "Đang chạy" : r.status === "failed" ? (/SensitiveContent/.test(r.error?.code ?? "") ? "Bị chặn" : "Lỗi") : r.fullDone ? "Thành công" : "Nháp";
   }
 
   // ---- Prompt đã có (từ tab "Prompt video"): thay số liệu ước lượng bằng số liệu thật của prompt

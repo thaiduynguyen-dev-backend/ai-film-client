@@ -2,7 +2,8 @@
 
 import { Handle, Position, type NodeProps } from "@xyflow/react";
 import { Check, Download, Film, ImagePlus, Loader2, Mic, Pencil, Send, Trash2, TriangleAlert, Type } from "lucide-react";
-import { memo, useState } from "react";
+import { memo, useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { useToast } from "@/components/Toast";
 import { downloadText, downloadUrl, extOf } from "@/lib/download";
 import { Badge, Btn } from "@/components/ui";
@@ -21,6 +22,23 @@ function Thumb({ image, name, className = "" }: { image: NonNullable<Asset["imag
   const url = useAssetUrl(image.key);
   // eslint-disable-next-line @next/next/no-img-element
   return url ? <img src={url} alt={name} className={`h-full w-full object-cover ${className}`} draggable={false} /> : <div className="shimmer h-full w-full bg-surface-3" aria-label="Đang tải ảnh" />;
+}
+
+/** Xem ảnh phóng to. Dựng ngoài canvas (portal) vì canvas có transform làm "fixed" bị lệch. Esc hoặc bấm ra ngoài để đóng. */
+function Zoom({ url, name, onClose }: { url: string; name: string; onClose: () => void }) {
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    window.addEventListener("keydown", h);
+    return () => window.removeEventListener("keydown", h);
+  }, [onClose]);
+  return createPortal(
+    <div role="dialog" aria-label={`Xem ảnh ${name}`} onClick={onClose} className="fixed inset-0 z-[200] grid cursor-zoom-out place-items-center bg-black/80 p-6">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={url} alt={name} onClick={(e) => e.stopPropagation()} className="max-h-[90vh] max-w-[92vw] cursor-default rounded-lg object-contain shadow-2xl" />
+      <div className="absolute left-1/2 top-4 -translate-x-1/2 rounded-md bg-black/60 px-3 py-1 font-mono text-[12px] text-white">{name} · Esc để đóng</div>
+    </div>,
+    document.body,
+  );
 }
 
 /** Nút tải xuống nằm ở góc node, hiện khi rê chuột vào */
@@ -114,6 +132,7 @@ function AssetCard({ name }: { name: string }) {
   const info = names.get(name);
   const a = info?.asset;
   const imgUrl = useAssetUrl(a?.image?.key);
+  const [zoom, setZoom] = useState(false);
   if (!a) return null;
   const mine = info?.custom;
   const dim = open !== null && !related.has(name);
@@ -128,7 +147,14 @@ function AssetCard({ name }: { name: string }) {
       <div className="relative m-1.5 h-[132px] overflow-hidden rounded-lg bg-surface-2">
         {a.image ? (
           <>
-            <Thumb image={a.image} name={a.name} />
+            <div
+              onClick={(e) => { if (imgUrl) { e.stopPropagation(); setZoom(true); } }}
+              className="nodrag nopan h-full w-full cursor-zoom-in"
+              title="Bấm để phóng to"
+            >
+              <Thumb image={a.image} name={a.name} />
+            </div>
+            {zoom && imgUrl && <Zoom url={imgUrl} name={a.name} onClose={() => setZoom(false)} />}
             <button
               onClick={(e) => { e.stopPropagation(); pickImage(a.name); }}
               className="nodrag nopan absolute inset-x-2 bottom-2 inline-flex items-center justify-center gap-1 rounded-md bg-black/65 py-1 text-[11px] font-medium text-white opacity-0 backdrop-blur transition group-hover:opacity-100"
@@ -320,7 +346,7 @@ export const ClipNode = memo(function ClipNode({ data }: NodeProps) {
 
       {c.run?.status === "running" ? (
         <div className="mx-3.5 mb-2.5 rounded-lg bg-accent/10 px-2 py-1.5 text-[11.5px] text-accent">
-          <div className="flex items-center justify-between"><span>Đang tạo V{c.run.version} (mô phỏng)…</span><span className="font-mono">{Math.round(c.run.progress * 100)}%</span></div>
+          <div className="flex items-center justify-between"><span>Đang tạo V{c.run.version}{c.run.simulated ? " (mô phỏng)" : " (BytePlus)"}…</span><span className="font-mono">{Math.round(c.run.progress * 100)}%</span></div>
           <div className="mt-1 h-1 overflow-hidden rounded-full bg-accent/20"><div className="h-full rounded-full bg-accent transition-[width] duration-200" style={{ width: `${c.run.progress * 100}%` }} /></div>
         </div>
       ) : (
@@ -330,7 +356,9 @@ export const ClipNode = memo(function ClipNode({ data }: NodeProps) {
             {!v.ready
               ? <>{why}{v.blockers.length > 1 ? ` (+${v.blockers.length - 1})` : ""}</>
               : c.run
-                ? `Đã tạo V${c.run.version} (mô phỏng)${c.run.draft ? ", bản thử 480p" : c.run.fullConfirmed ? ", khung cuối đã xác nhận" : ", chờ xác nhận khung cuối"}`
+                ? c.run.status === "failed"
+                  ? `V${c.run.version} ${/SensitiveContent/.test(c.run.error?.code ?? "") ? "bị chặn kiểm duyệt" : "lỗi"}, tạo lại được`
+                  : `Đã tạo V${c.run.version}${c.run.simulated ? " (mô phỏng)" : ""}${c.run.draft ? ", bản thử 480p" : c.run.fullConfirmed ? ", khung cuối đã xác nhận" : ", chờ xác nhận khung cuối"}`
                 : "Sẵn sàng tạo clip"}
           </span>
         </div>

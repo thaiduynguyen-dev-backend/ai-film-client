@@ -12,11 +12,14 @@ import { trimmedLen, useTrims } from "@/lib/trims";
 
 export default function Assemble() {
   const { clips, tap } = useEpisode();
-  const { project } = useWorkspace();
+  const { project, episode } = useWorkspace();
   const [picked, setPicked] = useState<Record<string, number>>({});
   const [cur, setCur] = useState("");
   const [playing, setPlaying] = useState(false);
-  const [exp, setExp] = useState<{ state: "idle" | "running" | "done"; pct: number }>({ state: "idle", pct: 0 });
+  const [pos, setPos] = useState(0);
+  const [len, setLen] = useState(0);
+  const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+  const [exp, setExp] = useState<{ state: "idle" | "running" | "done"; pct: number; step?: string; url?: string; count?: number }>({ state: "idle", pct: 0 });
   const video = useRef<HTMLVideoElement>(null);
   const toast = useToast();
   const { trims } = useTrims();
@@ -70,8 +73,44 @@ export default function Assemble() {
     else setPlaying(false);
   };
 
-  // Ghép và xuất (mô phỏng): chạy tiến độ vài giây rồi cho tải file mẫu
-  const exportFilm = () => {
+  // Clip có video thật trên R2 thì ghép thật bằng FFmpeg ở máy chủ; không có clip thật nào thì chạy mô phỏng
+  const realClips = clips.filter((c) => c.run?.exportTaskId);
+  const exportFilm = async () => {
+    if (realClips.length > 0) {
+      const skipped = clips.filter((c) => !c.run?.exportTaskId).map((c) => c.id);
+      const drafts = realClips.filter((c) => c.run?.exportDraft).map((c) => c.id);
+      if (drafts.length && !window.confirm(`${drafts.join(", ")} mới chỉ có bản thử 480p.${String.fromCharCode(10, 10)}Nên tạo bản thật trước khi xuất. Vẫn xuất bằng bản thử?`)) return;
+      if (skipped.length && !window.confirm(`${skipped.join(", ")} chưa có video thật nên sẽ KHÔNG có trong phim.${String.fromCharCode(10, 10)}Vẫn xuất ${realClips.length} clip còn lại?`)) return;
+      setExp({ state: "running", pct: 0, step: "Gửi lệnh ghép" });
+      try {
+        const res = await fetch("/api/ark/export", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            project: project.id, episode, name: fileName.replace(/\.mp4$/, ""), ratio: project.ratio,
+            clips: realClips.map((c) => ({ taskId: c.run!.exportTaskId, clip: c.id, trim: trims[c.id] ?? null })),
+          }),
+        });
+        const first = await res.json().catch(() => null);
+        if (!res.ok) throw new Error((Array.isArray(first?.message) ? first.message.join(", ") : first?.message) || `Máy chủ trả lỗi ${res.status}.`);
+        for (;;) {
+          await new Promise((r) => setTimeout(r, 1500));
+          const r = await fetch(`/api/ark/export/${first.id}`);
+          const j = await r.json().catch(() => null);
+          if (!r.ok) throw new Error(j?.message || `Máy chủ trả lỗi ${r.status}.`);
+          if (j.status === "failed") throw new Error(j.error || "Ghép không thành công.");
+          if (j.status === "done") {
+            setExp({ state: "done", pct: 100, url: j.url, count: realClips.length });
+            toast({ title: "Đã ghép xong", desc: `${realClips.length} clip thật đã ghép thành ${fileName}. Bấm Tải để lấy file.`, tone: "success" });
+            return;
+          }
+          setExp({ state: "running", pct: Math.round((j.progress ?? 0) * 100), step: j.step });
+        }
+      } catch (err) {
+        setExp({ state: "idle", pct: 0 });
+        toast({ title: "Ghép không thành công", desc: (err as Error).message, tone: "error" });
+      }
+      return;
+    }
     setExp({ state: "running", pct: 0 });
     let p = 0;
     const t = setInterval(() => {
@@ -93,20 +132,24 @@ export default function Assemble() {
         desc="Sắp xếp clip, chọn phiên bản đã duyệt, ghép cắt cứng bằng FFmpeg. Video xuất luôn sạch, không burn-in phụ đề."
         actions={
           <Btn variant="primary" icon={exp.state === "running" ? Loader2 : Film} disabled={!ready || exp.state === "running"} onClick={exportFilm}>
-            {exp.state === "running" ? `Đang ghép… ${exp.pct}%` : `Ghép và xuất ${fileName}`}
+            {exp.state === "running" ? `Đang ghép… ${exp.pct}%${exp.step ? ` · ${exp.step}` : ""}` : `Ghép và xuất ${fileName}`}
           </Btn>
         }
       />
 
       <div className="mb-4 flex items-center gap-2 rounded-xl border border-warn/30 bg-warn/10 px-4 py-2.5 text-[12.5px] text-warn">
-        <b className="font-semibold">Chế độ mô phỏng:</b> các clip là video giả, việc ghép bằng FFmpeg chưa nối. Dùng để xem luồng từ tạo clip tới xuất tập.
+        {realClips.length > 0 ? (
+          <><b className="font-semibold">Ghép thật:</b> {realClips.length}/{clips.length} clip có video thật (đã lưu trên R2) sẽ được ghép bằng FFmpeg ở máy chủ, đúng thứ tự và đoạn cắt bạn chọn.{clips.length > realClips.length ? ` Clip chưa có video thật sẽ không có trong phim.` : ""}</>
+        ) : (
+          <><b className="font-semibold">Chế độ mô phỏng:</b> chưa clip nào có video thật, nên ghép chỉ ra video mẫu. Gửi thật clip ở Canvas rồi quay lại đây.</>
+        )}
       </div>
 
       {exp.state === "done" && (
         <div className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-ok/30 bg-ok/10 px-4 py-3 text-[13px] text-ok">
           <Check size={16} />
-          <span className="font-medium">Đã ghép {clips.length} clip, khoảng {total} giây (mô phỏng).</span>
-          <a href={MOCK_VIDEO} download={fileName} className="ml-auto inline-flex items-center gap-1.5 rounded-lg bg-surface px-3 py-1.5 font-medium text-fg ring-1 ring-line-strong transition hover:ring-accent"><Download size={14} /> Tải {fileName}</a>
+          <span className="font-medium">{exp.url ? `Đã ghép ${exp.count} clip thật thành một video.` : `Đã ghép ${clips.length} clip, khoảng ${total} giây (mô phỏng).`}</span>
+          <a href={exp.url ?? MOCK_VIDEO} {...(exp.url ? { target: "_blank", rel: "noreferrer" } : {})} download={fileName} className="ml-auto inline-flex items-center gap-1.5 rounded-lg bg-surface px-3 py-1.5 font-medium text-fg ring-1 ring-line-strong transition hover:ring-accent"><Download size={14} /> Tải {fileName}</a>
           <Link href="/notes/ledger" className="inline-flex items-center gap-1.5 rounded-lg bg-surface px-3 py-1.5 font-medium text-fg ring-1 ring-line-strong transition hover:ring-accent">Ghi Sổ chuẩn và yêu cầu tập sau</Link>
         </div>
       )}
@@ -127,7 +170,8 @@ export default function Assemble() {
                   onPause={() => setPlaying(false)}
                   onEnded={onEnded}
                   onLoadedMetadata={(e) => { const t = trims[curId]; if (t) e.currentTarget.currentTime = t[0]; }}
-                  onTimeUpdate={(e) => { const t = trims[curId]; if (t && e.currentTarget.currentTime >= t[1] - 0.03 && !e.currentTarget.paused) onEnded(); }}
+                  onTimeUpdate={(e) => { setPos(e.currentTarget.currentTime); const t = trims[curId]; if (t && e.currentTarget.currentTime >= t[1] - 0.03 && !e.currentTarget.paused) onEnded(); }}
+                  onDurationChange={(e) => setLen(Number.isFinite(e.currentTarget.duration) ? e.currentTarget.duration : 0)}
                   className="aspect-[9/16] w-full object-cover"
                 />
               ) : (
@@ -137,6 +181,18 @@ export default function Assemble() {
                 <span className="font-mono">{current.id}</span><span>{current.run?.draft ? "bản thử" : `${current.dur}s`}</span>
               </div>
             </div>
+            {current.run?.videoUrl && len > 0 && (
+              <div className="mt-3 flex items-center gap-2 text-[11px] tabular-nums text-muted">
+                <span className="w-9 text-right">{fmt(pos)}</span>
+                <input
+                  type="range" min={0} max={len} step={0.05} value={Math.min(pos, len)}
+                  onChange={(e) => { const v = video.current; const x = Number(e.target.value); setPos(x); if (v) v.currentTime = x; }}
+                  aria-label="Tua video"
+                  className="h-1.5 flex-1 cursor-pointer accent-[var(--accent)]"
+                />
+                <span className="w-9">{fmt(len)}</span>
+              </div>
+            )}
             <div className="mt-3 flex items-center justify-center gap-2">
               <Btn variant="ghost" size="sm" icon={SkipBack} onClick={() => step(-1)} aria-label="Clip trước" />
               <Btn variant="secondary" size="sm" icon={playing ? Pause : Play} onClick={toggle}>{playing ? "Tạm dừng" : "Xem thử"}</Btn>

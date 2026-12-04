@@ -87,13 +87,15 @@ type Props = {
   onUnlink: (name: string) => void;
   onSave: () => void;
   onSend: () => void;
+  /** Đang chờ máy chủ nhận lệnh gửi (vài giây) */
+  sending?: boolean;
   onConfirm: () => void;
   onEdit: () => void;
   /** Đoạn giữ lại sau khi cắt, nếu đã cắt */
   trim?: [number, number];
 };
 
-export default function ClipPanel({ view, names, nextV, onClose, onDraft, onOpts, onLink, onUnlink, onSave, onSend, onConfirm, onEdit, trim }: Props) {
+export default function ClipPanel({ view, names, nextV, onClose, onDraft, onOpts, onLink, onUnlink, onSave, onSend, sending, onConfirm, onEdit, trim }: Props) {
   const ta = useRef<HTMLTextAreaElement>(null);
   const [mention, setMention] = useState<{ from: number; q: string } | null>(null);
   const [hi, setHi] = useState(0);
@@ -166,12 +168,20 @@ export default function ClipPanel({ view, names, nextV, onClose, onDraft, onOpts
           <section className="rounded-xl border border-line-strong bg-surface-2/70 p-3.5">
             <div className="mb-2 flex items-center justify-between">
               <h3 className="text-[13px] font-semibold">Kết quả · V{c.run.version} <span className="font-normal text-subtle">· {c.run.draft ? "bản thử 480p" : `${c.run.res}`}</span></h3>
-              <span className="rounded-full bg-warn/10 px-2 py-0.5 text-[10.5px] font-semibold uppercase tracking-wide text-warn">Mô phỏng</span>
+              {c.run.simulated
+                ? <span className="rounded-full bg-warn/10 px-2 py-0.5 text-[10.5px] font-semibold uppercase tracking-wide text-warn">Mô phỏng</span>
+                : <span className="rounded-full bg-ok/10 px-2 py-0.5 text-[10.5px] font-semibold uppercase tracking-wide text-ok">BytePlus thật</span>}
             </div>
             {c.run.status === "running" ? (
               <div>
                 <div className="flex items-center gap-2 text-[12.5px] text-accent"><Loader2 size={14} className="animate-spin" /> Đang tạo… {Math.round(c.run.progress * 100)}%</div>
                 <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-surface-3"><div className="h-full rounded-full bg-accent transition-[width] duration-200" style={{ width: `${c.run.progress * 100}%` }} /></div>
+              </div>
+            ) : c.run.status === "failed" ? (
+              <div className="rounded-lg bg-err/10 px-3 py-2.5 text-[12.5px] leading-snug text-err">
+                <b className="font-semibold">{/SensitiveContent/.test(c.run.error?.code ?? "") ? "Bị chặn kiểm duyệt." : "Không thành công."}</b> {c.run.error?.message || "BytePlus không tạo được clip."}
+                {c.run.error?.code && <span className="mt-1 block font-mono text-[11px] opacity-80">{c.run.error.code}</span>}
+                <span className="mt-1 block text-[11.5px] text-muted">Không bị tính phí. Sửa prompt hoặc áp bản nhẹ rồi tạo lại.</span>
               </div>
             ) : (
               <>
@@ -180,7 +190,7 @@ export default function ClipPanel({ view, names, nextV, onClose, onDraft, onOpts
                   <Btn size="sm" icon={Scissors} onClick={onEdit}>Chụp khung hình, cắt ngắn</Btn>
                   {trim && <span className="text-[11.5px] text-ok">Đã cắt: {trim[0].toFixed(1)}s đến {trim[1].toFixed(1)}s</span>}
                 </div>
-                <p className="mt-2 text-[11.5px] leading-snug text-subtle">Video giả để xem luồng, không gọi BytePlus và không tốn tiền. Chi phí ước tính theo bảng giá: {usd(c.run.cost)}.</p>
+                <p className="mt-2 text-[11.5px] leading-snug text-subtle">{c.run.simulated ? <>Video giả để xem luồng, không gọi BytePlus và không tốn tiền. Chi phí ước tính theo bảng giá: {usd(c.run.cost)}.</> : <>Video thật do BytePlus tạo, đã lưu trên R2. Chi phí tính theo số token API trả về: {usd(c.run.cost)}.</>}</p>
                 {c.run.fullConfirmed ? (
                   <p className="mt-2 flex items-center gap-1.5 rounded-lg bg-ok/10 px-2.5 py-1.5 text-[12px] text-ok"><Check size={13} /> Khung cuối đã xác nhận.</p>
                 ) : (
@@ -269,7 +279,7 @@ export default function ClipPanel({ view, names, nextV, onClose, onDraft, onOpts
           <h3 className="mb-2 text-[13px] font-semibold">Thông số gửi</h3>
           <div className="grid grid-cols-2 gap-2">
             <label className="text-[11.5px] text-muted">Model
-              <select className={sel} value={view.opts.model} disabled={view.opts.draft} onChange={(e) => onOpts({ model: e.target.value as ModelId })}>
+              <select className={sel} value={view.opts.model} onChange={(e) => { const m = e.target.value as ModelId; onOpts(m === "2.5" ? { model: m } : { model: m, draft: false }); }}>
                 {MODEL_LIST.map((m) => <option key={m.key} value={m.key}>{m.label}</option>)}
               </select>
             </label>
@@ -279,13 +289,15 @@ export default function ClipPanel({ view, names, nextV, onClose, onDraft, onOpts
               </select>
             </label>
             <label className="text-[11.5px] text-muted">Độ dài (giây)
-              <input type="number" className={sel} min={model.dur[0]} max={model.dur[1]} value={view.opts.dur ?? c.dur} onChange={(e) => onOpts({ dur: Math.max(model.dur[0], Math.min(model.dur[1], Number(e.target.value) || c.dur)) })} />
+              <input type="number" className={sel} min={1} max={model.dur[1]} value={view.opts.dur ?? c.dur} onChange={(e) => onOpts({ dur: Math.max(1, Math.min(model.dur[1], Math.round(Number(e.target.value)) || c.dur)) })} />
             </label>
             <label className="flex cursor-pointer items-end gap-2 pb-1.5 text-[12.5px]">
               <input type="checkbox" checked={view.opts.draft} onChange={(e) => onOpts({ draft: e.target.checked })} className="h-4 w-4 accent-[var(--accent)]" />
               <span className="inline-flex items-center gap-1"><FlaskConical size={13} className="text-accent" /> Chế độ thử (480p)</span>
             </label>
           </div>
+          {view.opts.draft && <p className="mt-1.5 text-[11.5px] text-subtle">Chế độ thử đang bật nên cố định Seedance 2.5 ở 480p. Chọn model khác sẽ tự tắt Chế độ thử; muốn đổi độ phân giải thì bỏ tick Chế độ thử.</p>}
+          {(view.opts.dur ?? c.dur) < model.dur[0] && <p className="mt-1.5 text-[11.5px] text-warn">Dưới {model.dur[0]} giây: BytePlus đã từ chối 2 giây ở chế độ tham chiếu (Seedance 2.0 và 2.5), nên nhiều khả năng sẽ bị từ chối. Bị từ chối thì không tính tiền. Thử 3 giây nếu muốn kiểm tra.</p>}
           {durOut && <p className="mt-1.5 text-[11.5px] text-warn">Độ dài khác timeline trong kịch bản ({c.dur}s). Prompt có mốc giây cố định, đổi độ dài có thể làm lệch các cú cắt.</p>}
         </section>
 
@@ -312,8 +324,8 @@ export default function ClipPanel({ view, names, nextV, onClose, onDraft, onOpts
         ) : (
           <Link href={`/clip/edit?clip=${c.id}&view=prompt`} className="inline-flex items-center gap-1 text-[12.5px] text-muted transition hover:text-accent"><ExternalLink size={13} /> Soạn đủ 12 khối</Link>
         )}
-        <Btn variant="primary" icon={view.opts.draft ? FlaskConical : Send} disabled={!view.ready} onClick={onSend} className="ml-auto" title={view.ready ? "" : view.blockers.join("\n")}>
-          {view.opts.draft ? "Tạo bản thử" : "Tạo clip"} · {usd(view.cost)}
+        <Btn variant="primary" icon={sending ? Loader2 : view.opts.draft ? FlaskConical : Send} disabled={!view.ready || !!sending} onClick={onSend} className="ml-auto" title={view.ready ? "" : view.blockers.join("\n")}>
+          {sending ? "Đang gửi lên BytePlus…" : `${view.opts.draft ? "Tạo bản thử" : "Tạo clip"} · ${usd(view.cost)}`}
         </Btn>
       </div>
     </aside>

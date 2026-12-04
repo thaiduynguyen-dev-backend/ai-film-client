@@ -21,6 +21,8 @@ import type { Clip } from "@/lib/domain";
 import { useEpisode } from "@/lib/episode";
 import { useImportedScript } from "@/lib/scriptImport";
 import { clipRunOf, useRuns } from "@/lib/runs";
+import { useArkMode } from "@/lib/arkMode";
+import { usd } from "@/lib/ark";
 import { useProject } from "@/lib/store";
 import { useWorkspace } from "@/lib/workspace";
 
@@ -99,6 +101,7 @@ function CanvasInner() {
   const cs = useCanvasState();
   const toast = useToast();
   const runs = useRuns();
+  const arkMode = useArkMode();
   const { trims, setTrim } = useTrims();
   const { fitView } = useReactFlow();
 
@@ -129,7 +132,7 @@ function CanvasInner() {
       const run = clipRunOf(runs.runs[c.id], runs.now);
       return {
         id: c.id, scene: "", dur: 5, shots: 1, refs: [], audio: [], risk: "Thấp", versions: 0, checks: [], blocks: {}, free: true, run,
-        status: run ? (run.status === "running" ? "Đang chạy" : "Thành công") : "Nháp",
+        status: run ? (run.status === "running" ? "Đang chạy" : run.status === "failed" ? "Lỗi" : "Thành công") : "Nháp",
       };
     }),
     [cs.saved.custom, runs.runs, runs.now],
@@ -180,7 +183,9 @@ function CanvasInner() {
         toast({ title: `Đã tải ảnh cho ${name}`, desc: "Ảnh tự thêm tính là tài sản đã duyệt, gõ @" + name + " trong prompt để dùng.", tone: "success" });
       } else {
         setAssetImage(origOf(name), { key: r.key, fileName: f.name });
-        toast({ title: `Đã tải ảnh cho ${name}`, desc: "Ảnh ở trạng thái Chờ duyệt. Bấm Duyệt trên node để dùng cho clip.", tone: "success" });
+        // Ảnh bạn tự tải lên coi như đã duyệt, không cần bấm Duyệt nữa
+        setAssetStatus([origOf(name)], "Đã duyệt");
+        toast({ title: `Đã tải ảnh cho ${name}`, desc: "Ảnh đã được duyệt, dùng được ngay cho clip.", tone: "success" });
       }
     } catch (err) {
       toast({ title: "Không tải được ảnh", desc: err instanceof Error ? err.message : "Lỗi không rõ", tone: "error" });
@@ -281,13 +286,48 @@ function CanvasInner() {
     const id = (n.data as { id: string }).id;
     if (viewMap.get(id)?.clip.run?.videoUrl) openMenu(e, id);
   };
-  // Chưa nối BytePlus: chạy mô phỏng (tiến độ vài giây rồi ra video giả, không tốn tiền)
-  const send = useCallback((id: string) => {
+  // Tạo clip: mô phỏng (mặc định, video giả, không tốn tiền) hoặc gửi thật BytePlus (công tắc trên thanh đầu, tốn tiền thật)
+  const send = useCallback(async (id: string) => {
     const v = viewMap.get(id);
     if (!v || !v.ready) return;
-    runs.start(id, { draft: v.opts.draft, model: v.opts.draft ? "2.5" : v.opts.model, res: v.opts.res, dur: v.opts.dur ?? v.clip.dur, cost: v.cost });
-    toast({ title: `Đang tạo ${id} (mô phỏng)`, desc: "Video giả, không gọi BytePlus, không tốn tiền. Khoảng 6 giây.", tone: "success" });
-  }, [viewMap, runs, toast]);
+    const model = v.opts.draft ? "2.5" : v.opts.model;
+    const dur = v.opts.dur && v.opts.dur > 0 ? v.opts.dur : v.clip.dur;
+    const o = { draft: v.opts.draft, model, res: v.opts.res, dur, cost: v.cost } as const;
+    if (!arkMode.real) {
+      runs.start(id, o);
+      toast({ title: `Đang tạo ${id} (mô phỏng)`, desc: "Video giả, không gọi BytePlus, không tốn tiền. Khoảng 6 giây.", tone: "success" });
+      return;
+    }
+    // Gửi thật: tài sản phải có file trên R2, theo đúng thứ tự tham chiếu của clip
+    const images: { name: string; key: string }[] = [];
+    const audios: { name: string; key: string }[] = [];
+    const missing: string[] = [];
+    for (const n of v.refs) {
+      const info = names.get(n);
+      if (!info) continue;
+      if (info.kind === "asset") { const k = info.asset?.image?.key; if (k) images.push({ name: n, key: k }); else missing.push(n); }
+      else { const k = info.voice?.file?.key; if (k) audios.push({ name: n, key: k }); else missing.push(`${n} (audio)`); }
+    }
+    if (missing.length) {
+      toast({ title: `Chưa gửi thật được ${id}`, desc: `Thiếu file đã tải lên cho: ${missing.join(", ")}. Tải ảnh hoặc audio lên node đó rồi thử lại.`, tone: "warn" });
+      return;
+    }
+    const label = v.opts.draft ? "bản thử 480p" : v.opts.res;
+    if (!window.confirm(`GỬI THẬT lên BytePlus?
+
+${id} · Seedance ${model} · ${label} · ${dur} giây · ${images.length} ảnh, ${audios.length} audio
+Ước tính khoảng ${usd(v.cost)} (tiền thật, trừ vào tài khoản BytePlus).`)) return;
+    setBusy(id);
+    toast({ title: `Đang gửi ${id} lên BytePlus…`, desc: "Máy chủ đang ký link ảnh/audio và gửi lệnh, mất vài giây. Đừng bấm lại.", tone: "success" });
+    try {
+      await runs.startReal(id, o, { project: project.id, episode, clip: id, prompt: v.text, model, res: v.opts.res, draft: v.opts.draft, dur, ratio: project.ratio, images, audios });
+      toast({ title: `Đã gửi ${id} lên BytePlus`, desc: "Thường mất vài phút. Có thể mở trang khác, tool vẫn theo dõi.", tone: "success" });
+    } catch (err) {
+      toast({ title: `Không gửi được ${id}`, desc: (err as Error).message, tone: "error" });
+    } finally {
+      setBusy(null);
+    }
+  }, [viewMap, runs, toast, arkMode.real, names, project.id, project.ratio, episode]);
   const confirmLast = useCallback((id: string) => {
     runs.confirm(id);
     toast({ title: `Đã xác nhận khung cuối ${id}`, desc: "Muốn dùng khung cuối làm ảnh tham chiếu cho clip khác thì chuột phải vào clip, chọn Chụp khung hình.", tone: "success" });
@@ -368,7 +408,17 @@ function CanvasInner() {
         <div className="flex items-center gap-4 text-[12.5px] text-muted">
           <span><b className="font-semibold text-fg">{approved}</b>/{ep.assets.length} ảnh đã duyệt</span>
           <span><b className="font-semibold text-fg">{ready}</b>/{scriptViews.length} clip sẵn sàng tạo</span>
-          <span className="rounded-full bg-warn/10 px-2.5 py-0.5 text-[11.5px] font-medium text-warn" title="Chưa nối BytePlus: bấm Tạo clip chỉ chạy thử với video giả">Chế độ mô phỏng · video giả, không tốn tiền</span>
+          {arkMode.available ? (
+            <button
+              onClick={() => { if (arkMode.real) arkMode.setReal(false); else if (window.confirm("Bật GỬI THẬT?" + String.fromCharCode(10, 10) + "Từ giờ bấm Tạo clip sẽ gọi BytePlus và trừ tiền thật. Mỗi lần gửi có hỏi xác nhận kèm số tiền ước tính. Tắt lại bất cứ lúc nào.")) arkMode.setReal(true); }}
+              className={`rounded-full px-2.5 py-0.5 text-[11.5px] font-medium transition ${arkMode.real ? "bg-err/10 text-err hover:bg-err/15" : "bg-warn/10 text-warn hover:bg-warn/15"}`}
+              title={arkMode.real ? "Đang gửi thật BytePlus (tốn tiền). Bấm để về chế độ mô phỏng." : "Đang mô phỏng. Bấm để bật gửi thật BytePlus."}
+            >
+              {arkMode.real ? "Gửi thật BytePlus · tốn tiền" : "Mô phỏng · video giả, không tốn tiền"}
+            </button>
+          ) : (
+            <span className="rounded-full bg-warn/10 px-2.5 py-0.5 text-[11.5px] font-medium text-warn" title="Máy chủ chưa có ARK_API_KEY hoặc R2 nên chưa gửi thật được">Mô phỏng · video giả, không tốn tiền</span>
+          )}
         </div>
         <Btn size="sm" icon={LayoutGrid} className="ml-auto" onClick={() => { cs.resetLayout(); setVp(null); setResetN((n) => n + 1); setOpen(null); }}>Xếp lại bố cục</Btn>
       </div>
@@ -433,6 +483,7 @@ function CanvasInner() {
           <ClipPanel
             key={openView.clip.id}
             view={openView}
+            sending={busy === openView.clip.id}
             names={names}
             nextV={nextV}
             onClose={() => setOpen(null)}

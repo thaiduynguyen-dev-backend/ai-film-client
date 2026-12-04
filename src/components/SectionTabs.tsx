@@ -15,7 +15,7 @@ const statusTone: Record<Clip["status"], "ok" | "err" | "idle" | "info"> = { "Th
 const dot: Record<"ok" | "err" | "idle" | "info", string> = { ok: "bg-ok", err: "bg-err", idle: "bg-subtle", info: "bg-accent" };
 
 /** Chọn clip đang làm: nút trước/sau và danh sách thả xuống kèm trạng thái. */
-function ClipPicker() {
+export function ClipPicker() {
   const { clips } = useEpisode();
   const [clip, setClip] = useClipParam();
   const [open, setOpen] = useState(false);
@@ -43,7 +43,7 @@ function ClipPicker() {
       {open && (
         <>
           <div className="fixed inset-0 z-30" onClick={() => setOpen(false)} />
-          <ul role="listbox" className="palette-in absolute right-0 top-11 z-40 w-[300px] overflow-hidden rounded-xl border border-line-strong bg-surface p-1.5 shadow-[0_24px_60px_-20px_rgb(10_12_24/0.5)]">
+          <ul role="listbox" className="palette-in absolute left-0 top-11 z-40 w-[300px] overflow-hidden rounded-xl border border-line-strong bg-surface p-1.5 shadow-[0_24px_60px_-20px_rgb(10_12_24/0.5)]">
             {clips.map((c) => (
               <li key={c.id}>
                 <button
@@ -108,7 +108,6 @@ export default function SectionTabs({ group }: { group: Group }) {
           );
         })}
       </nav>
-      {group === "clip" && <ClipPicker />}
     </div>
   );
 }

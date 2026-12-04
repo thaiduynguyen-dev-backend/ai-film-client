@@ -1,5 +1,6 @@
 "use client";
 
+import { ClipPicker } from "@/components/SectionTabs";
 import { Suspense, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -15,7 +16,7 @@ import {
   type Outcome, type PromptVersion,
 } from "@/lib/prompts";
 import { fmtT } from "@/lib/continuity";
-import { shots as allShots, SIZE_CLASS_LABEL } from "@/lib/shots";
+import { shots as allShots, SIZE_CLASS_LABEL, coverFrame } from "@/lib/shots";
 import { useProject } from "@/lib/store";
 import { useClipParam } from "@/lib/useClip";
 
@@ -92,7 +93,7 @@ function PromptsInner() {
       <section className="min-h-0 min-w-0 overflow-y-auto">
         <div className="mx-auto max-w-[980px] px-7 py-6">
           <div className="flex flex-wrap items-center gap-3">
-            <h1 className="font-mono text-[22px] font-semibold tracking-tight">{clipId}</h1>
+            <ClipPicker />
             <Badge tone="info">{sel.id}</Badge>
             {sel.active && <Badge tone="ok"><Star size={10} className="mr-0.5 inline" /> Đang dùng</Badge>}
             <div className="ml-auto flex gap-2">
@@ -195,7 +196,7 @@ function PromptsInner() {
                 const fp = prev ? fragmentsFromBlocks(prev.blocks, s.n, clipShots.length) : undefined;
                 const changed = fp && (fp.spatial !== f.spatial || fp.timeline !== f.timeline || fp.sound !== f.sound);
                 const text = [f.spatial, f.timeline, f.sound].filter(Boolean).join("\n");
-                const endFrame = frames.find((x) => x.id === `${s.id}-e`);
+                const endFrame = coverFrame(frames, s.id);
                 const rows: [string, string | undefined][] = [["SPATIAL LOCK", f.spatial], ["TIMELINE", f.timeline], ["SOUND", f.sound]];
                 return (
                   <article key={s.id} className="surface reveal rounded-xl p-4" style={{ "--i": i } as React.CSSProperties}>

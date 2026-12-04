@@ -22,6 +22,8 @@ import { ARK_MODELS, costOf, usd, wordCount } from "@/lib/ark";
 import { MULTI_BLOCK_OK, SYMPTOMS, changedBlocks } from "@/lib/prompts";
 import { useProject } from "@/lib/store";
 import { useClipParam } from "@/lib/useClip";
+import { ClipPicker } from "@/components/SectionTabs";
+import { DEFAULT_OPTS, useCanvasState } from "@/lib/canvasState";
 
 const statusTone = { "Nháp": "idle", "Sẵn sàng": "info", "Đang chạy": "info", "Thành công": "ok", "Lỗi": "err", "Bị chặn": "err" } as const;
 const riskTone = { "Thấp": "ok", "Trung bình": "warn", "Cao": "err" } as const;
@@ -55,6 +57,7 @@ function ClipsEditor({ initial, allShots }: { initial: Clip[]; allShots: Shot[] 
   const view = parseView(useSearchParams().get("view"));
   const clip = list.find((c) => c.id === id) ?? list[0];
   const toast = useToast();
+  const canvas = useCanvasState();
 
   const lens = useMemo(() => BLOCKS.map((b) => clip.blocks[b]?.length ?? 0), [clip]);
   const total = lens.reduce((a, b) => a + b, 0);
@@ -88,15 +91,6 @@ function ClipsEditor({ initial, allShots }: { initial: Clip[]; allShots: Shot[] 
     toast({ title: `Đã lưu ${nv.id}`, desc: `${nv.changed.length} khối đã đổi so với V${nv.v - 1}. Xem trong Thư viện prompt.` });
   };
 
-  // Gửi lên BytePlus: backend chưa có route gửi clip, nên không giả vờ chạy hay đổi trạng thái clip.
-  const send = (opts?: { draft: boolean }) => {
-    toast({
-      title: opts?.draft ? "Chưa gửi được bản thử" : "Chưa gửi được clip",
-      desc: "Chức năng gửi lên BytePlus chưa nối với backend. Prompt và thông số bạn chọn vẫn được giữ trên trang.",
-      tone: "warn",
-    });
-  };
-
   const recheck = () =>
     toast({ title: "Đã chạy lại bộ kiểm", desc: `${errors.length} lỗi ERROR, ${warns.length} cảnh báo.`, tone: errors.length ? "error" : warns.length ? "warn" : "success" });
 
@@ -106,7 +100,7 @@ function ClipsEditor({ initial, allShots }: { initial: Clip[]; allShots: Shot[] 
       <section className="min-h-0 min-w-0 overflow-y-auto">
         <div className="mx-auto max-w-[1040px] px-7 py-6">
           <div className="flex flex-wrap items-center gap-3">
-            <h1 className="font-mono text-[22px] font-semibold tracking-tight">{clip.id}</h1>
+            <ClipPicker />
             <Badge tone={statusTone[clip.status]}>{clip.status}</Badge>
             <Badge tone={riskTone[clip.risk]}>Rủi ro {clip.risk}</Badge>
             <div className="ml-auto flex items-center gap-2">
@@ -135,7 +129,8 @@ function ClipsEditor({ initial, allShots }: { initial: Clip[]; allShots: Shot[] 
                 parentLocked={parentLocked}
                 nextV={nextV}
                 dirtyCount={dirty.length}
-                onSend={send}
+                opts={{ ...DEFAULT_OPTS, ...(canvas.saved.opts[clip.id] ?? {}) }}
+                onOpts={(o) => canvas.setOpts(clip.id, o)}
                 onLight={lightVersion}
                 onSave={() => setSaving(true)}
               />
@@ -341,7 +336,7 @@ function ClipsEditor({ initial, allShots }: { initial: Clip[]; allShots: Shot[] 
                   </li>
                 ))}
               </ul>
-              <Btn variant="primary" disabled={!canSend || clip.status === "Đang chạy"} icon={Send} className="w-full" onClick={() => send()}>{clip.status === "Đang chạy" ? "Đang chạy…" : "Gửi clip lên API"}</Btn>
+              {canSend && clip.status !== "Đang chạy" ? <Link href="/canvas"><Btn variant="primary" icon={Send} className="w-full">Tạo clip ở Canvas</Btn></Link> : <Btn variant="primary" disabled icon={Send} className="w-full">{clip.status === "Đang chạy" ? "Đang chạy…" : "Chưa gửi được"}</Btn>}
               {!canSend && <p className="text-xs text-subtle">Chặn gửi khi còn lỗi ERROR. Cảnh báo W cho phép bỏ qua có ghi lý do.</p>}
             </div>
           )}

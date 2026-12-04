@@ -6,10 +6,12 @@ import { ToastProvider } from "@/components/Toast";
 import { ProjectProvider } from "@/lib/store";
 import WorkspaceGate from "@/components/WorkspaceGate";
 import AuthSync from "@/components/AuthSync";
+import DocSyncGate from "@/components/DocSyncGate";
 
 export default function AppLayout({ children }: LayoutProps<"/">) {
   return (
     <ToastProvider>
+      <DocSyncGate>
       <ProjectProvider>
       <div className="flex min-h-screen">
         <Sidebar />
@@ -21,6 +23,7 @@ export default function AppLayout({ children }: LayoutProps<"/">) {
       <CommandPalette />
       <AuthSync />
       </ProjectProvider>
+      </DocSyncGate>
     </ToastProvider>
   );
 }

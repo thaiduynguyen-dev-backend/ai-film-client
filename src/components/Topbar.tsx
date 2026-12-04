@@ -6,6 +6,8 @@ import { Bell, ChevronRight, Moon, Search, Sun, Wallet } from "lucide-react";
 import { Kbd } from "./ui";
 import { activeTab, navFor } from "@/lib/nav";
 import { useWorkspace } from "@/lib/workspace";
+import { useProjectSpent } from "@/lib/runs";
+import { usd } from "@/lib/ark";
 
 // Khóa mới: bỏ qua lựa chọn cũ còn lưu trong trình duyệt, mặc định luôn là giao diện trắng cam.
 const KEY = "afs-theme";
@@ -14,6 +16,7 @@ export default function Topbar() {
   const path = usePathname();
   const { project, episode } = useWorkspace();
   const sp = useSearchParams();
+  const spent = useProjectSpent();
 
   useEffect(() => {
     let saved: string | null = null;
@@ -65,10 +68,10 @@ export default function Topbar() {
           <Kbd>Ctrl K</Kbd>
         </button>
 
-        <div className="hidden items-center gap-2 rounded-lg border border-line bg-surface px-3 py-1.5 text-[12.5px] sm:flex" title="Tổng tiền các lần gọi API đã chạy xong, tính từ token thật. Không phải số dư tài khoản BytePlus.">
+        <div className="hidden items-center gap-2 rounded-lg border border-line bg-surface px-3 py-1.5 text-[12.5px] sm:flex" title={`Tổng tiền ${spent.count} lần gửi thật đã chạy xong của dự án này, tính từ token BytePlus trả về (mô phỏng không tính). Không phải số dư tài khoản BytePlus.`}>
           <Wallet size={14} className="text-accent" />
           <span className="text-subtle">Đã tiêu</span>
-          <span className="font-medium tabular-nums">$0,00</span>
+          <span className="font-medium tabular-nums">{usd(spent.total)}</span>
         </div>
 
         <button onClick={toggle} className="group flex h-9 w-9 items-center justify-center rounded-lg border border-line bg-surface text-muted transition hover:text-fg active:scale-90" aria-label="Đổi giao diện sáng/tối">

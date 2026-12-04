@@ -61,6 +61,26 @@ export const initialTasks: Task[] = [];
 
 const runVideos = new Map<string, string>();
 /** Đường dẫn video của clip: có khi clip đã chạy (hiện là video mô phỏng, sau này là video thật trên R2). */
+/**
+ * Khung đại diện của một shot: khung cuối "-e" nếu có; chưa có thì lấy khung bạn đã cắt cho shot này
+ * (ưu tiên khung đã xác nhận, rồi khung gần cuối shot nhất). Không có khung nào thì undefined.
+ */
+export const coverFrame = (frames: Frame[], shotId: string): Frame | undefined =>
+  frames.find((f) => f.id === `${shotId}-e`)
+  ?? frames.filter((f) => f.shot === shotId).sort((x, y) => Number(y.approved) - Number(x.approved) || y.t - x.t)[0];
+
+/**
+ * Ảnh xem trước của shot (chỉ để hiển thị, không lưu): khung đại diện nếu có; chưa cắt khung nào
+ * mà clip đã có video thì lấy luôn hình tại cuối shot của video đó. Chưa có video thì undefined.
+ */
+export const previewFrame = (frames: Frame[], shotId: string): Frame | undefined => {
+  const real = coverFrame(frames, shotId);
+  if (real) return real;
+  const sh = shots.find((s) => s.id === shotId);
+  if (!sh || !videoOf(sh.clip)) return undefined;
+  return { id: `${shotId}-auto`, shot: shotId, label: "Cuối shot", t: +Math.max(0, sh.end - 0.04).toFixed(2), source: "extracted", angle: sh.angle, sizeClass: sh.sizeClass, station: sh.station, approved: false };
+};
+
 export const videoOf = (clip: string): string | null => runVideos.get(clip) ?? null;
 /** useEpisode gọi mỗi lần tính lại, để các trang Clip, Khung hình, Chuỗi nối đọc cùng một nguồn. */
 export function syncRunData(list: Shot[], videos: Record<string, string>) {

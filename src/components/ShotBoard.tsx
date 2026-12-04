@@ -6,7 +6,7 @@ import { Badge, Poster } from "./ui";
 import VideoFrame from "./VideoFrame";
 import FrameThumb, { EmptyFrame } from "./FrameThumb";
 import { buildLinks, fmtT, type Link as ChainLink } from "@/lib/continuity";
-import { SCREEN_LABEL, SIZE_CLASS_LABEL, videoOf, type Shot } from "@/lib/shots";
+import { SCREEN_LABEL, SIZE_CLASS_LABEL, coverFrame, videoOf, type Shot } from "@/lib/shots";
 import { useProject } from "@/lib/store";
 import { useEpisode } from "@/lib/episode";
 
@@ -63,7 +63,7 @@ export default function ShotBoard({ clipId }: { clipId: string }) {
       )}
 
       {list.map((sh, i) => {
-        const end = frames.find((f) => f.id === `${sh.id}-e`);
+        const end = coverFrame(frames, sh.id);
         const link = links.find((l) => !l.cross && l.from.id === sh.id);
         const targets = usedBy(sh);
         return (
