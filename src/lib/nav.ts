@@ -1,5 +1,5 @@
 import {
-  Activity, BookOpen, Clapperboard, Film, FileText, LayoutDashboard, LayoutGrid, Network, Scale, Waypoints, type LucideIcon,
+  Activity, BookOpen, Clapperboard, Film, FileText, LayoutDashboard, LayoutGrid, Network, Scale, type LucideIcon,
 } from "lucide-react";
 
 import type { HelpKey } from "./help";
@@ -8,14 +8,13 @@ import type { HelpKey } from "./help";
 export const ROOT_NAV: NavItem = { href: "/projects", label: "Tất cả dự án", hint: "Quản lý mọi phim", icon: LayoutGrid, prefix: "/projects", help: "nav.projects" };
 
 /** Menu trái: 9 mục. Mỗi mục có một dòng gợi ý để người mới biết dùng làm gì. */
-export type NavItem = { href: string; label: string; hint: string; icon: LucideIcon; prefix: string; badge?: string; help: HelpKey };
+export type NavItem = { href: string; label: string; hint: string; icon: LucideIcon; prefix: string; badge?: string; help: HelpKey; /** Không hiện ở menu trái (trang vẫn mở được bằng link) */ hidden?: boolean };
 
 export const NAV: NavItem[] = [
   { href: "/", label: "Tổng quan", hint: "Tình hình dự án này", icon: LayoutDashboard, prefix: "/", help: "nav.overview" },
   { href: "/prepare/script", label: "Chuẩn bị", hint: "Kịch bản, ảnh, giọng", icon: FileText, prefix: "/prepare", help: "nav.prepare" },
   { href: "/canvas", label: "Canvas", hint: "Nối tài sản vào clip", icon: Network, prefix: "/canvas", help: "nav.canvas" },
-  { href: "/clip/edit", label: "Clip", hint: "Soạn, shot, khung hình", icon: Clapperboard, prefix: "/clip", help: "nav.clip" },
-  { href: "/continuity", label: "Chuỗi nối", hint: "Các clip nối với nhau", icon: Waypoints, prefix: "/continuity", help: "nav.continuity" },
+  { href: "/clip/edit", label: "Clip", hint: "Soạn, shot, khung hình", icon: Clapperboard, prefix: "/clip", help: "nav.clip", hidden: true },
   { href: "/assemble", label: "Ghép và xuất", hint: "Dựng ra phim cuối", icon: Film, prefix: "/assemble", help: "nav.assemble" },
   { href: "/queue", label: "Hàng đợi API", hint: "Theo dõi lệnh gửi BytePlus", icon: Activity, prefix: "/queue", help: "nav.queue" },
   { href: "/notes/ledger", label: "Sổ chuẩn", hint: "Video thật, yêu cầu tập sau", icon: Scale, prefix: "/notes", help: "nav.notes" },
@@ -33,6 +32,7 @@ export const TABS = {
   prepare: [
     { label: "Kịch bản", href: "/prepare/script", help: "tab.script" },
     { label: "Tài sản và giọng", href: "/prepare/assets", help: "tab.assets" },
+    { label: "Tạo ảnh", href: "/prepare/images", help: "tab.images" },
     { label: "Thông tin cố định", href: "/prepare/info", help: "tab.info" },
   ],
   clip: [

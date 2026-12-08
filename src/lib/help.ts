@@ -44,8 +44,12 @@ export const HELP = {
     example: "Tập T1 dài khoảng 60 giây gồm 5 clip: T1C01, T1C02…",
   },
   "nav.continuity": {
-    title: "Chuỗi nối",
-    body: ["Kiểm tra các clip nối với nhau có liền mạch không: nhân vật có nhảy sang bên kia màn hình, đồ vật có biến mất, khung cuối clip trước đã được duyệt chưa."],
+    title: "Ghép thử",
+    body: [
+      "Lắp các clip đã chạy xong lại với nhau và phát liền một mạch để xem chỗ nối: nhân vật có nhảy vị trí, đồ vật có biến mất, ánh sáng có lệch không. Chạy ngay trong trình duyệt, không gọi máy chủ và không tốn tiền.",
+      "Chọn clip nào vào bản ghép, tua cả bản ghép bằng một thanh, và xem từng mối nối (khung cuối clip trước cạnh khung đầu clip sau). Đánh dấu Ổn hoặc Lệch; mối nối Lệch có nút đi sửa và tạo lại clip sau.",
+      "Khác trang Ghép và xuất: trang đó ghép thật thành file mp4 khi mọi clip đã xác nhận. Ghép thử không cần xác nhận khung cuối và chỉ để quyết định có phải tạo lại clip nào không.",
+    ],
   },
   "nav.assemble": {
     title: "Ghép và xuất",
@@ -101,12 +105,29 @@ export const HELP = {
   /* ----- Tab trong Chuẩn bị và Sổ chuẩn ----- */
   "tab.script": { title: "Kịch bản", body: ["Nhập kịch bản của tập và chia thành clip, shot. Chỗ nào chưa rõ thì ghi vào mục cần xác nhận, không tự bịa."] },
   "tab.assets": { title: "Tài sản và giọng", body: ["Ảnh nhân vật, địa điểm, đạo cụ cần người duyệt, và audio giọng tham chiếu. Ảnh nhân vật nên do model BytePlus tạo hoặc là asset:// đã cấp phép, tránh mặt người thật."] },
+  "tab.images": {
+    title: "Tạo ảnh bằng Seedream",
+    body: [
+      "Chọn một tài sản, sửa prompt ảnh nếu cần, tạo 1 đến 4 ảnh bằng Seedream 5.0 lite của BytePlus (khoảng $0,035 mỗi ảnh), rồi chọn ảnh ưng ý làm ảnh của tài sản.",
+      "Ảnh mặt người do Seedream 5.0 tạo (cùng tài khoản, trong 30 ngày) được Seedance tin cậy, nên ít bị chặn “mặt người thật” hơn ảnh tải lên. Ảnh lỗi hoặc bị chặn không tính phí.",
+      "Ảnh chưa chọn được giữ lại ở mục Ứng viên để chọn sau. Ảnh chọn xong ở trạng thái Chờ duyệt, duyệt ở trang Tài sản và giọng.",
+    ],
+  },
   "tab.info": { title: "Thông tin cố định", body: ["Quy ước dùng chung cả tập: nhân vật, trang phục, phòng, đồ vật, để các clip không lệch nhau."] },
   "tab.ledger": { title: "Sổ chuẩn và tập sau", body: ["Sự thật rút ra từ video thật và yêu cầu viết tập sau. Video thắng kịch bản."] },
   "tab.log": { title: "Nhật ký", body: ["Mỗi lần chạy một dòng: kết quả, lỗi, cách sửa. Dùng để bàn giao giữa các ca và cập nhật độ tin cậy của quy tắc."] },
   "page.episode": { title: "Tiến trình tập", body: ["Các bước từ nhập kịch bản đến ghép phim. Bước nào xong, bước nào đang chờ, bước nào còn khóa."] },
 
   /* ----- Khung soạn clip ----- */
+  "c.lastFrame": {
+    title: "Khung cuối làm bối cảnh",
+    body: [
+      "Lấy khung cuối của clip trước làm ảnh tham chiếu cho clip này, để model biết ai đứng đâu, nền ra sao rồi tiếp từ đó. Ảnh nhân vật riêng lẻ không cho biết vị trí, nên các shot trung và rộng hay bị lệch.",
+      "Seedance 2.0 và 2.5 không nhận ảnh có mặt người thật tải lên. Ngoại lệ: ảnh do chính model BytePlus tạo ra trong tài khoản (ảnh Seedream 5.0, video Seedance, khung cuối của video Seedance), còn nguyên bản và trong vòng 30 ngày, được tin cậy.",
+      "Vì vậy tool dùng khung cuối gốc mà BytePlus trả về lúc clip xong (return_last_frame), sao chép nguyên byte. Nếu chụp lại một khung từ video đã nén (nút Chụp khung hình) thì ảnh bị mã hóa lại, không còn là bản gốc, và bị chặn “mặt người thật”.",
+      "Khung đầu hoặc khung chụp theo giây không có bản gốc từ BytePlus nên vẫn là ảnh chụp lại, có thể bị chặn nếu có mặt người.",
+    ],
+  },
   "c.shots": {
     title: "Shot trong clip",
     body: [
@@ -118,7 +139,7 @@ export const HELP = {
   "c.describe": {
     title: "Mô tả các shot",
     body: [
-      "Đây là khối TIMELINE của prompt, viết tiếng Anh, mỗi dòng một shot kèm mốc giây.",
+      "Đây là khối Event Script của prompt, viết tiếng Anh, mỗi dòng một shot kèm mốc giây.",
       "Gõ @ để gọi ảnh nhân vật, địa điểm, khung cuối clip trước hoặc giọng tham chiếu.",
     ],
   },
@@ -136,15 +157,24 @@ export const HELP = {
       "Khung đầu, Khung đầu và cuối, Chỉ có chữ là các chế độ khác của API. Chúng loại trừ nhau và không dùng chung audio tham chiếu. Chế độ khung chỉ lấy một hoặc hai ảnh đầu tiên theo thứ tự đính kèm.",
     ],
   },
-  "c.duration": { title: "Thời lượng", body: ["Độ dài video gửi lên, tính bằng giây. Mặc định lấy theo clip trong kịch bản. Mỗi model chỉ nhận một khoảng (2.0: 4–15 giây, 2.5: 4–30 giây). Chọn Tự động thì model tự quyết định độ dài.", "Tiền tính theo số giây. Prompt TIMELINE có mốc giây cố định, nên đổi độ dài khác kịch bản có thể làm lệch các cú cắt."] },
+  "c.duration": { title: "Thời lượng", body: ["Độ dài video gửi lên, tính bằng giây. Mặc định lấy theo clip trong kịch bản. Mỗi model chỉ nhận một khoảng (2.0: 4–15 giây, 2.5: 4–30 giây). Chọn Tự động thì model tự quyết định độ dài.", "Tiền tính theo số giây. Prompt Event Script có mốc giây cố định, nên đổi độ dài khác kịch bản có thể làm lệch các cú cắt."] },
   "c.ratio": { title: "Tỉ lệ khung", body: ["Mặc định lấy theo dự án, đổi được cho từng lần gửi. Tự động (adaptive) để model theo tỉ lệ của ảnh khung đầu; chế độ khung đầu của Seedance 2.5 chỉ nhận Tự động."] },
   "c.format": { title: "Định dạng video", body: ["MP4 dùng chung. MOV chỉ có ở Seedance 2.5, tiện cho dựng và nối dài (H.264, âm thanh PCM)."] },
   "c.resolution": { title: "Độ phân giải", body: ["480p rẻ nhất, 1080p đắt nhất. Giá tính theo số pixel và số giây nên đổi độ phân giải là đổi giá. Mỗi model hỗ trợ một số mức."] },
   "c.draft": {
-    title: "Chế độ thử",
+    title: "Bản thử (draft)",
     body: [
-      "Chạy thử 480p giá rẻ để xem ý tưởng trước khi chạy bản chính. Chỉ có ở Seedance 2.5.",
-      "Bản thử tính tiền theo giá 480p, bản chính tính riêng. Chạy thử không đổi trạng thái clip và không tạo phiên bản prompt.",
+      "Chạy bản thử 480p để xem ý tưởng. Chỉ có ở Seedance 2.5 (Flash và 2.0 không có). Bản thử không rẻ hơn clip 480p thường: tính tiền như một clip 480p.",
+      "Lợi ích nằm ở bước sau: ưng bản thử thì bấm “Render bản cuối 1080p” ở phần Kết quả. Bản cuối render từ chính bản thử đó, giữ nguyên prompt, ảnh, audio, độ dài, tỉ lệ, nên không bị ra clip khác như khi chạy lại từ đầu.",
+      "Bản cuối chỉ có 1080p và tính tiền riêng theo giá 1080p. Bản thử dùng được để render bản cuối trong 14 ngày.",
+    ],
+  },
+  "c.draftFinal": {
+    title: "Render bản cuối từ bản thử",
+    body: [
+      "Gửi lên BytePlus mã của bản thử (draft_task) thay vì prompt. BytePlus tự lấy lại prompt, ảnh, audio, độ dài, tỉ lệ, âm thanh của bản thử, chỉ đổi độ phân giải lên 1080p.",
+      "Mỗi bản thử render bản cuối được một lần trong tool này. Muốn đổi prompt thì tạo bản thử mới. Quá 14 ngày thì mã hết hạn.",
+      "Tool chưa gọi thử thật bước này, nên lần đầu hãy theo dõi kết quả và hóa đơn.",
     ],
   },
   "c.audio": { title: "Âm thanh", body: ["Bật thì model tự sinh tiếng động và thoại. Thoại nên đặt trong dấu nháy kép."] },

@@ -58,7 +58,7 @@ export default function Composer({ clip, shots, text, onText, total, words, over
   const ta = useRef<HTMLTextAreaElement>(null);
 
   const model = ARK_MODELS[modelId];
-  // Chế độ thử (draft) chỉ có ở Seedance 2.5 và chỉ chạy 480p, tính phí theo giá 480p
+  // Bản thử (draft) chỉ có ở Seedance 2.5 và chỉ chạy 480p; bản cuối render sau từ đúng bản thử (1080p), tính tiền riêng
   const draft = draftOn && modelId === "2.5";
   const finalRes: Resolution = model.resolutions.includes(res) ? res : "720p";
   const resolution: Resolution = draft ? "480p" : finalRes;
@@ -228,7 +228,7 @@ export default function Composer({ clip, shots, text, onText, total, words, over
       {/* 2. Khung soạn */}
       <div className="surface relative rounded-2xl p-4">
         <div className="mb-2 flex items-center justify-between">
-          <span className="flex items-center gap-1.5 text-[13px] font-medium">Mô tả các shot <span className="font-normal text-subtle">· khối TIMELINE, tiếng Anh</span><Hint k="c.describe" /></span>
+          <span className="flex items-center gap-1.5 text-[13px] font-medium">Mô tả các shot <span className="font-normal text-subtle">· khối Event Script, tiếng Anh</span><Hint k="c.describe" /></span>
           <button onClick={insertAt} className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs text-muted transition hover:bg-surface-3 hover:text-fg" title="Chèn tham chiếu">
             <AtSign size={13} /> Gọi tham chiếu
           </button>
@@ -318,14 +318,15 @@ export default function Composer({ clip, shots, text, onText, total, words, over
               options={model.resolutions.map((r) => ({ value: r, label: r, right: usd(costOf(modelId, r, project.ratio, clip.dur)) }))}
             />
           )}</WithHint>
+
           <WithHint k="c.draft"><button
             onClick={() => onOpts({ draft: !draftOn })}
             aria-pressed={draft}
             disabled={modelId !== "2.5"}
-            title={modelId === "2.5" ? "Draft: chạy thử 480p để duyệt ý tưởng trước khi chạy bản chính" : "Chế độ thử chỉ có ở Seedance 2.5"}
+            title={modelId === "2.5" ? "Bản thử 480p, ưng thì render bản cuối 1080p từ chính nó" : "Bản thử chỉ có ở Seedance 2.5"}
             className={`inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-[12.5px] font-medium transition disabled:cursor-not-allowed disabled:opacity-40 ${draft ? "border-accent/40 bg-accent/10 text-accent" : "border-line bg-surface-2 text-muted hover:border-accent"}`}
           >
-            <FlaskConical size={13} /> Chế độ thử
+            <FlaskConical size={13} /> Bản thử
           </button></WithHint>
 
           <div className="ml-auto flex items-center gap-3">
@@ -337,7 +338,7 @@ export default function Composer({ clip, shots, text, onText, total, words, over
             {primary}
           </div>
         </div>
-        <p className="mt-2.5 text-[11.5px] text-subtle">Model, độ dài, độ phân giải và Chế độ thử ở đây dùng chung với Canvas. Mặc định còn lại: Omni reference, tỉ lệ {project.ratio} theo dự án, MP4, có âm thanh.</p>
+        <p className="mt-2.5 text-[11.5px] text-subtle">Model, độ dài, độ phân giải và Bản thử ở đây dùng chung với Canvas. Mặc định còn lại: Omni reference, tỉ lệ {project.ratio} theo dự án, MP4, có âm thanh.</p>
       </div>
 
       {/* 4. Cảnh báo ngay tại khung soạn */}
@@ -345,7 +346,7 @@ export default function Composer({ clip, shots, text, onText, total, words, over
         <ul className="space-y-1.5">
           {emptyPrompt && <Note tone="warn" text="Chưa có prompt. Gõ mô tả các shot ở trên, hoặc mở tab Prompt để soạn đủ 12 khối, rồi mới gửi được." />}
           {parentLocked && parent && <Note tone="err" text={`Khung cuối thật của ${parent.id} chưa được xác nhận. Clip này nối từ đó nên chưa gửi được.`} />}
-          {over && <Note tone="err" text={`Tổng ${fmt(total)} ký tự, vượt giới hạn ${fmt(LIMITS.charLimit)}. Cắt theo Phụ lục A, không cắt Lighting, HARD RULES, CAST RULES.`} />}
+          {over && <Note tone="err" text={`Tổng ${fmt(total)} ký tự, vượt giới hạn ${fmt(LIMITS.charLimit)}. Rút gọn bớt: prompt ngắn (khoảng 3.400 ký tự) cho khung đúng hơn prompt dài.`} />}
           {spec.map((t) => <Note key={t} tone="err" code="ARK" text={t} />)}
           {errors.map((k, i) => <Note key={"e" + i} tone="err" code={k.code} text={k.msg} where={k.where} />)}
           {nWarn > 0 && (

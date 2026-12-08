@@ -15,6 +15,10 @@ export type CanvasCtxValue = {
   openClip: (id: string) => void;
   pickImage: (name: string) => void;
   approve: (name: string) => void;
+  /** Tạo (hoặc tạo lại) ảnh tài sản bằng Seedream từ prompt ảnh của kịch bản */
+  genImage: (name: string) => void;
+  /** Tên tài sản đang được tạo ảnh */
+  generating: string | null;
   send: (id: string) => void;
   busy: string | null;
   /** Node bạn tự tạo, theo id */

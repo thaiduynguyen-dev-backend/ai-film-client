@@ -1,13 +1,15 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { AlertOctagon, Check, Loader2, Mic, RotateCcw, ShieldAlert, Upload, X, Images } from "lucide-react";
+import { AlertOctagon, Check, Loader2, Mic, RotateCcw, ShieldAlert, Eye, Sparkles, Upload, X, Images } from "lucide-react";
 import { Badge, Btn, Card, Page, PageHeader, Segmented } from "@/components/ui";
 import type { Asset } from "@/lib/domain";
 import { useEpisode } from "@/lib/episode";
 import { useImportedScript } from "@/lib/scriptImport";
 import { useToast } from "@/components/Toast";
 import { checkAudio, checkImage, uploadAssetAudio, uploadAssetImage, useAssetUrl } from "@/lib/assetImages";
+import { useGenerateAsset } from "@/components/useGenerateAsset";
+import ImageLightbox from "@/components/ImageLightbox";
 import type { Voice } from "@/lib/domain";
 import { useWorkspace } from "@/lib/workspace";
 import { useHealth } from "@/lib/health";
@@ -20,7 +22,7 @@ function AssetImage({ image, name }: { image: NonNullable<Asset["image"]>; name:
   // eslint-disable-next-line @next/next/no-img-element
   return url ? <img src={url} alt={name} className="h-full w-full rounded-lg object-cover" /> : <div className="shimmer h-full w-full rounded-lg bg-surface-3" aria-label="Đang tải ảnh" />;
 }
-const types = ["Tất cả", "Nhân vật", "Trang phục", "Đạo cụ", "Giấy tờ", "Địa điểm"] as const;
+const types = ["Tất cả", "Nhân vật", "Trang phục", "Đạo cụ", "Giấy tờ", "Địa điểm", "Giọng"] as const;
 
 /** Nghe thử audio giọng đã tải lên R2 (link ký có hạn). */
 function VoiceAudio({ file }: { file: NonNullable<Voice["file"]> }) {
@@ -51,8 +53,10 @@ export default function Assets() {
   const [audioTarget, setAudioTarget] = useState<Voice | null>(null);
   const [audioBusy, setAudioBusy] = useState(false);
   const toast = useToast();
+  const { generate, generating, overlay: genOverlay } = useGenerateAsset();
+  const [view, setView] = useState<{ key: string; name: string } | null>(null);
 
-  const shown = list.filter((a) => filter === "Tất cả" || a.type === filter);
+  const shown = filter === "Giọng" ? [] : list.filter((a) => filter === "Tất cả" || a.type === filter);
   const set = (status: Asset["status"]) => {
     const picked = list.filter((a) => sel.includes(a.id));
     // Chỉ duyệt được ảnh đã tải lên
@@ -134,7 +138,7 @@ export default function Assets() {
   const toggle = (id: string) => setSel((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
   const tooMany = sel.length > 10;
   const pending = list.filter((a) => a.status !== "Đã duyệt").length;
-  const count = (t: string) => (t === "Tất cả" ? list.length : list.filter((a) => a.type === t).length);
+  const count = (t: string) => (t === "Tất cả" ? list.length : t === "Giọng" ? voices.length : list.filter((a) => a.type === t).length);
 
   return (
     <Page>
@@ -193,7 +197,7 @@ export default function Assets() {
         <span className="max-w-[460px] text-right text-xs leading-snug text-subtle">Tải ảnh: bấm nút trên từng thẻ (tên file tùy ý), hoặc nút Tải ảnh lên ở trên để tải nhiều ảnh cùng lúc, đặt tên file đúng tên tài sản (ví dụ Mara.png). Duyệt tối đa 10 ảnh mỗi lượt.</span>
       </div>
 
-      {list.length === 0 && (
+      {list.length === 0 && filter !== "Giọng" && (
         <div className="surface rounded-xl px-6 py-10 text-center text-[13.5px] text-muted">
           Kịch bản của tập này không có tài sản mới nào cần làm ảnh.
         </div>
@@ -216,14 +220,33 @@ export default function Assets() {
                 {a.image ? (
                   <>
                     <AssetImage image={a.image} name={a.name} />
-                    <button
-                      type="button"
-                      disabled={uploading || !!blockReason}
-                      onClick={(e) => { e.stopPropagation(); pickFor(a); }}
-                      className="absolute bottom-3.5 right-3.5 flex items-center gap-1.5 rounded-lg bg-black/60 px-2.5 py-1.5 text-[11.5px] font-medium text-white opacity-0 backdrop-blur-sm transition hover:bg-black/75 focus-visible:opacity-100 group-hover:opacity-100 disabled:hidden"
-                    >
-                      <Upload size={12} /> Đổi ảnh
-                    </button>
+                    <div className="absolute inset-x-3.5 bottom-3.5 flex gap-1.5 opacity-0 transition focus-within:opacity-100 group-hover:opacity-100">
+                      <button
+                        type="button"
+                        onClick={(e) => { e.stopPropagation(); setView({ key: a.image!.key, name: a.name }); }}
+                        className="flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-black/65 px-2 py-1.5 text-[11.5px] font-medium text-white backdrop-blur-sm transition hover:bg-black/80"
+                      >
+                        <Eye size={12} /> Xem
+                      </button>
+                      {a.prompt && (
+                        <button
+                          type="button"
+                          disabled={!!generating || !!blockReason}
+                          onClick={(e) => { e.stopPropagation(); void generate(a); }}
+                          className="flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-black/65 px-2 py-1.5 text-[11.5px] font-medium text-white backdrop-blur-sm transition hover:bg-black/80 disabled:hidden"
+                        >
+                          <Sparkles size={12} /> Tạo lại
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        disabled={uploading || !!blockReason}
+                        onClick={(e) => { e.stopPropagation(); pickFor(a); }}
+                        className="flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-black/65 px-2 py-1.5 text-[11.5px] font-medium text-white backdrop-blur-sm transition hover:bg-black/80 disabled:hidden"
+                      >
+                        <Upload size={12} /> Đổi ảnh
+                      </button>
+                    </div>
                   </>
                 ) : (
                   <div className="flex h-full w-full flex-col items-center justify-center gap-2.5 rounded-lg border border-dashed border-line-strong text-xs text-subtle">
@@ -237,6 +260,17 @@ export default function Assets() {
                     >
                       <Upload size={13} /> Tải ảnh lên
                     </button>
+                    {a.prompt && (
+                      <button
+                        type="button"
+                        disabled={!!generating || !!blockReason}
+                        title={blockReason ? blockReason.charAt(0).toUpperCase() + blockReason.slice(1) : "Tạo ảnh bằng Seedream từ prompt ảnh của kịch bản (tốn tiền)"}
+                        onClick={(e) => { e.stopPropagation(); void generate(a); }}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-[12.5px] font-medium text-accent-ink shadow-sm transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40"
+                      >
+                        <Sparkles size={13} /> Tạo ảnh
+                      </button>
+                    )}
                   </div>
                 )}
                 <span key={String(on)} className={`${on ? "pop " : ""}absolute left-2 top-2 flex h-5 w-5 items-center justify-center rounded-md border transition ${on ? "border-accent bg-accent text-accent-ink" : "border-white/30 bg-black/30 text-transparent group-hover:text-white/60"}`}>
@@ -264,8 +298,8 @@ export default function Assets() {
         })}
       </div>
 
-      {/* Voices */}
-      <div className="mt-8">
+      {/* Voices: chỉ hiện ở tab Tất cả và Giọng */}
+      {(filter === "Tất cả" || filter === "Giọng") && <div className="mt-8">
         <Card title="Voice tham chiếu" desc="Audio tạo ngoài tool (ElevenLabs), đặt tên <Ten>Voice. Không có bước duyệt giọng." right={
           <>
             <Btn size="sm" icon={audioBusy ? Loader2 : Upload} disabled={audioBusy || voices.length === 0 || !!blockReason} title={blockReason ? `Chưa tải được: ${blockReason}` : "Chọn nhiều file, khớp theo tên (MaraVoice.mp3 vào MaraVoice)"} onClick={() => audioInput.current?.click()}>{audioBusy ? "Đang tải..." : "Tải audio lên"}</Btn>
@@ -301,7 +335,10 @@ export default function Assets() {
             ))}
           </ul>
         </Card>
-      </div>
+      </div>}
+
+      {view && <ImageLightbox imageKey={view.key} name={view.name} onClose={() => setView(null)} />}
+      {genOverlay}
 
       {/* Sticky action bar */}
       <div className={`no-reveal fixed bottom-6 left-1/2 z-40 -translate-x-1/2 transition-all duration-300 lg:ml-[128px] ${sel.length ? "translate-y-0 opacity-100" : "pointer-events-none translate-y-6 opacity-0"}`}>

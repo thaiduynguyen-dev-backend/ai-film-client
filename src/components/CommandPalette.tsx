@@ -31,7 +31,7 @@ export default function CommandPalette() {
 
   const items = useMemo<Item[]>(() => {
     const pages: Item[] = [
-      ...NAV.map((i) => ({ id: i.href, label: i.label, group: "Trang", icon: i.icon, run: () => router.push(i.href) })),
+      ...NAV.filter((i) => !i.hidden).map((i) => ({ id: i.href, label: i.label, group: "Trang", icon: i.icon, run: () => router.push(i.href) })),
       ...(Object.keys(TABS) as Group[]).flatMap((g) =>
         (TABS[g] as Tab[]).map((t) => ({
           id: `${g}:${t.label}`,

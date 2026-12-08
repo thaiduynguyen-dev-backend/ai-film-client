@@ -10,7 +10,7 @@ import {
 import { Badge, Bar, Btn, Segmented, type Tone } from "@/components/ui";
 import FrameThumb from "@/components/FrameThumb";
 import { useToast } from "@/components/Toast";
-import { BLOCKS } from "@/lib/domain";
+import { BLOCKS, TIMELINE_BLOCK } from "@/lib/domain";
 import {
   MULTI_BLOCK_OK, PROMPT_LIMIT, PROMPT_TARGET, changedBlocks, diffLines, fullText, totalChars,
   type Outcome, type PromptVersion,
@@ -32,11 +32,10 @@ async function copyText(text: string, ok: () => void, fail: () => void) {
 
 /** Lấy đoạn prompt của shot n từ nội dung một phiên bản (đọc theo cấu trúc dòng) */
 function fragmentsFromBlocks(b: Record<string, string>, n: number, total: number) {
-  const spatial = (b["SPATIAL LOCK"] ?? "").split("\n").find((l) => l.startsWith(`S${n} |`));
-  const timeline = (b["TIMELINE"] ?? "").split("\n").filter((l) => l.startsWith("["))[n - 1];
-  const soundLines = (b["SOUND"] ?? "").split("\n").filter((l) => !/^No music/i.test(l));
-  const sound = soundLines.slice(0, total)[n - 1];
-  return { spatial, timeline, sound };
+  // Khối Event Script: mỗi shot một đoạn bắt đầu bằng "Shot n, X s:"
+  const timeline = (b[TIMELINE_BLOCK] ?? "").split("\n").find((l) => new RegExp(`^Shot ${n}\\b`).test(l.trim()));
+  void total;
+  return { spatial: undefined as string | undefined, timeline, sound: undefined as string | undefined };
 }
 
 function PromptsInner() {
@@ -189,7 +188,7 @@ function PromptsInner() {
             <div className="space-y-4">
               <div className="flex items-start gap-2.5 rounded-xl border border-line bg-surface px-4 py-3 text-[12.5px] text-muted">
                 <CircleDot size={14} className="mt-0.5 shrink-0 text-accent" />
-                <span>Prompt thật chỉ có ở cấp <b className="text-fg">clip</b>. Ở đây là các đoạn của từng shot trích từ SPATIAL LOCK, TIMELINE và SOUND của {sel.id}, để đọc và sao chép riêng.</span>
+                <span>Prompt thật chỉ có ở cấp <b className="text-fg">clip</b>. Ở đây là các đoạn của từng shot trích từ khối Event Script của {sel.id}, để đọc và sao chép riêng.</span>
               </div>
               {clipShots.map((s, i) => {
                 const f = fragmentsFromBlocks(sel.blocks, s.n, clipShots.length);
@@ -197,7 +196,7 @@ function PromptsInner() {
                 const changed = fp && (fp.spatial !== f.spatial || fp.timeline !== f.timeline || fp.sound !== f.sound);
                 const text = [f.spatial, f.timeline, f.sound].filter(Boolean).join("\n");
                 const endFrame = coverFrame(frames, s.id);
-                const rows: [string, string | undefined][] = [["SPATIAL LOCK", f.spatial], ["TIMELINE", f.timeline], ["SOUND", f.sound]];
+                const rows: [string, string | undefined][] = [[TIMELINE_BLOCK, f.timeline]];
                 return (
                   <article key={s.id} className="surface reveal rounded-xl p-4" style={{ "--i": i } as React.CSSProperties}>
                     <header className="flex flex-wrap items-center gap-2.5">

@@ -51,7 +51,7 @@ export default function Sidebar() {
         </div>
 
         <nav className="sb-pad flex-1 space-y-1 overflow-y-auto overflow-x-hidden px-3 py-2">
-          {NAV.map((i, idx) => {
+          {NAV.filter((i) => !i.hidden).map((i, idx) => {
             const active = current?.href === i.href;
             const Icon = i.icon;
             return (

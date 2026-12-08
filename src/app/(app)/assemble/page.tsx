@@ -5,6 +5,8 @@ import { useRef, useState } from "react";
 import { Check, Download, Film, Loader2, Pause, Play, SkipBack, SkipForward } from "lucide-react";
 import { Badge, Btn, Card, Page, PageHeader } from "@/components/ui";
 import { useToast } from "@/components/Toast";
+import { useConfirm } from "@/components/ConfirmDialog";
+import VideoModal from "@/components/VideoModal";
 import { useEpisode } from "@/lib/episode";
 import { MOCK_VIDEO } from "@/lib/runs";
 import { useWorkspace } from "@/lib/workspace";
@@ -22,6 +24,10 @@ export default function Assemble() {
   const [exp, setExp] = useState<{ state: "idle" | "running" | "done"; pct: number; step?: string; url?: string; count?: number }>({ state: "idle", pct: 0 });
   const video = useRef<HTMLVideoElement>(null);
   const toast = useToast();
+  const ask = useConfirm();
+  const [watch, setWatch] = useState(false);
+  /** 1080: xuất 1080p (mặc định, tối đa); fixed: 720p; native: giữ độ phân giải gốc của clip */
+  const [outSize, setOutSize] = useState<"native" | "fixed" | "1080">("1080");
   const { trims } = useTrims();
 
   const withVideo = clips.filter((c) => c.run?.videoUrl);
@@ -79,14 +85,14 @@ export default function Assemble() {
     if (realClips.length > 0) {
       const skipped = clips.filter((c) => !c.run?.exportTaskId).map((c) => c.id);
       const drafts = realClips.filter((c) => c.run?.exportDraft).map((c) => c.id);
-      if (drafts.length && !window.confirm(`${drafts.join(", ")} mới chỉ có bản thử 480p.${String.fromCharCode(10, 10)}Nên tạo bản thật trước khi xuất. Vẫn xuất bằng bản thử?`)) return;
-      if (skipped.length && !window.confirm(`${skipped.join(", ")} chưa có video thật nên sẽ KHÔNG có trong phim.${String.fromCharCode(10, 10)}Vẫn xuất ${realClips.length} clip còn lại?`)) return;
+      if (drafts.length && !(await ask({ title: "Có clip mới chỉ có bản thử 480p", desc: `${drafts.join(", ")} mới có bản thử 480p. Nên render bản cuối trước khi xuất.`, tone: "warn", confirmLabel: "Vẫn xuất bằng bản thử", cancelLabel: "Quay lại" }))) return;
+      if (skipped.length && !(await ask({ title: "Có clip sẽ không vào phim", desc: `${skipped.join(", ")} chưa có video thật nên sẽ KHÔNG có trong phim.`, tone: "warn", note: `Xuất ${realClips.length} clip còn lại.`, confirmLabel: `Vẫn xuất ${realClips.length} clip`, cancelLabel: "Quay lại" }))) return;
       setExp({ state: "running", pct: 0, step: "Gửi lệnh ghép" });
       try {
         const res = await fetch("/api/ark/export", {
           method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            project: project.id, episode, name: fileName.replace(/\.mp4$/, ""), ratio: project.ratio,
+            project: project.id, episode, name: fileName.replace(/\.mp4$/, ""), ratio: project.ratio, size: outSize,
             clips: realClips.map((c) => ({ taskId: c.run!.exportTaskId, clip: c.id, trim: trims[c.id] ?? null })),
           }),
         });
@@ -131,9 +137,17 @@ export default function Assemble() {
         title="Ghép tập và xuất"
         desc="Sắp xếp clip, chọn phiên bản đã duyệt, ghép cắt cứng bằng FFmpeg. Video xuất luôn sạch, không burn-in phụ đề."
         actions={
+          <>
+          <select value={outSize} onChange={(e) => setOutSize(e.target.value as "native" | "fixed" | "1080")} disabled={exp.state === "running"} aria-label="Độ phân giải xuất" title="Độ phân giải của file xuất"
+            className="h-9 rounded-lg border border-line-strong bg-surface px-2.5 text-[13px] outline-none transition focus:border-accent">
+            <option value="1080">1080p (tối đa)</option>
+            <option value="fixed">720p</option>
+            <option value="native">Giữ độ phân giải gốc</option>
+          </select>
           <Btn variant="primary" icon={exp.state === "running" ? Loader2 : Film} disabled={!ready || exp.state === "running"} onClick={exportFilm}>
             {exp.state === "running" ? `Đang ghép… ${exp.pct}%${exp.step ? ` · ${exp.step}` : ""}` : `Ghép và xuất ${fileName}`}
           </Btn>
+          </>
         }
       />
 
@@ -145,11 +159,13 @@ export default function Assemble() {
         )}
       </div>
 
+      {watch && <VideoModal url={exp.url ?? MOCK_VIDEO} title={fileName} onClose={() => setWatch(false)} />}
       {exp.state === "done" && (
         <div className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-ok/30 bg-ok/10 px-4 py-3 text-[13px] text-ok">
           <Check size={16} />
           <span className="font-medium">{exp.url ? `Đã ghép ${exp.count} clip thật thành một video.` : `Đã ghép ${clips.length} clip, khoảng ${total} giây (mô phỏng).`}</span>
-          <a href={exp.url ?? MOCK_VIDEO} {...(exp.url ? { target: "_blank", rel: "noreferrer" } : {})} download={fileName} className="ml-auto inline-flex items-center gap-1.5 rounded-lg bg-surface px-3 py-1.5 font-medium text-fg ring-1 ring-line-strong transition hover:ring-accent"><Download size={14} /> Tải {fileName}</a>
+          <button onClick={() => setWatch(true)} className="ml-auto inline-flex items-center gap-1.5 rounded-lg bg-surface px-3 py-1.5 font-medium text-fg ring-1 ring-line-strong transition hover:ring-accent"><Play size={14} /> Xem phim</button>
+          <a href={exp.url ?? MOCK_VIDEO} {...(exp.url ? { target: "_blank", rel: "noreferrer" } : {})} download={fileName} className="inline-flex items-center gap-1.5 rounded-lg bg-surface px-3 py-1.5 font-medium text-fg ring-1 ring-line-strong transition hover:ring-accent"><Download size={14} /> Tải {fileName}</a>
           <Link href="/notes/ledger" className="inline-flex items-center gap-1.5 rounded-lg bg-surface px-3 py-1.5 font-medium text-fg ring-1 ring-line-strong transition hover:ring-accent">Ghi Sổ chuẩn và yêu cầu tập sau</Link>
         </div>
       )}
@@ -262,7 +278,7 @@ export default function Assemble() {
             <div className="space-y-5">
               <Card title="Thông số xuất" help="card.export">
                 <dl className="divide-y divide-line text-[13px]">
-                  {[["Khung hình", project.ratio], ["Codec", "H.264 / AAC"], ["Chuẩn hóa", "Độ phân giải, fps, loudness"], ["Chuyển cảnh", "Cắt cứng"], ["Phụ đề", "Không burn-in"]].map(([k, v]) => (
+                  {[["Khung hình", project.ratio], ["Codec", "H.264 (crf 16) / AAC 192k"], ["Độ phân giải", outSize === "native" ? "Giữ gốc của clip" : outSize === "1080" ? "1080p (phóng to clip nhỏ hơn)" : "720p (phóng to clip nhỏ hơn)"], ["Chuẩn hóa", "24 fps, âm thanh 44,1 kHz"], ["Chuyển cảnh", "Cắt cứng"], ["Phụ đề", "Không burn-in"]].map(([k, v]) => (
                     <div key={k} className="flex justify-between gap-3 px-5 py-2.5"><dt className="text-muted">{k}</dt><dd className="text-right">{v}</dd></div>
                   ))}
                 </dl>

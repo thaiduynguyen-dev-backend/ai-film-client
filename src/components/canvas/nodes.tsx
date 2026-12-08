@@ -1,7 +1,7 @@
 "use client";
 
 import { Handle, Position, type NodeProps } from "@xyflow/react";
-import { Check, Download, Film, ImagePlus, Loader2, Mic, Pencil, Send, Trash2, TriangleAlert, Type } from "lucide-react";
+import { Check, Download, Eye, Film, ImagePlus, Loader2, Mic, Pencil, Send, Sparkles, Trash2, TriangleAlert, Type } from "lucide-react";
 import { memo, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { useToast } from "@/components/Toast";
@@ -127,7 +127,7 @@ export const CImageNode = memo(function CImageNode({ data }: NodeProps) {
 });
 
 function AssetCard({ name }: { name: string }) {
-  const { names, open, related, pickImage, approve, busy, removeCustom } = useCanvas();
+  const { names, open, related, pickImage, approve, busy, removeCustom, genImage, generating } = useCanvas();
   const dl = useDownload();
   const info = names.get(name);
   const a = info?.asset;
@@ -155,12 +155,34 @@ function AssetCard({ name }: { name: string }) {
               <Thumb image={a.image} name={a.name} />
             </div>
             {zoom && imgUrl && <Zoom url={imgUrl} name={a.name} onClose={() => setZoom(false)} />}
-            <button
-              onClick={(e) => { e.stopPropagation(); pickImage(a.name); }}
-              className="nodrag nopan absolute inset-x-2 bottom-2 inline-flex items-center justify-center gap-1 rounded-md bg-black/65 py-1 text-[11px] font-medium text-white opacity-0 backdrop-blur transition group-hover:opacity-100"
-            >
-              <ImagePlus size={12} /> Đổi ảnh
-            </button>
+            <div className="nodrag nopan absolute inset-x-2 bottom-2 flex gap-1 opacity-0 transition focus-within:opacity-100 group-hover:opacity-100">
+              <button
+                onClick={(e) => { e.stopPropagation(); if (imgUrl) setZoom(true); }}
+                title="Xem ảnh"
+                className="inline-flex flex-1 items-center justify-center gap-1 rounded-md bg-black/65 py-1 text-[11px] font-medium text-white backdrop-blur transition hover:bg-black/80"
+              >
+                <Eye size={13} />
+              </button>
+              {a.prompt && (
+                <button
+                  onClick={(e) => { e.stopPropagation(); genImage(a.name); }}
+                  disabled={!!generating}
+                  title="Tạo lại bằng Seedream (tốn tiền)"
+                  aria-label="Tạo lại ảnh"
+                  className="inline-flex flex-1 items-center justify-center gap-1 rounded-md bg-black/65 py-1 text-[11px] font-medium text-white backdrop-blur transition hover:bg-black/80 disabled:opacity-50"
+                >
+                  <Sparkles size={13} />
+                </button>
+              )}
+              <button
+                onClick={(e) => { e.stopPropagation(); pickImage(a.name); }}
+                title="Đổi ảnh"
+                aria-label="Đổi ảnh"
+                className="inline-flex items-center justify-center rounded-md bg-black/65 px-2 py-1 text-white backdrop-blur transition hover:bg-black/80"
+              >
+                <ImagePlus size={12} />
+              </button>
+            </div>
             {imgUrl && <DlBtn className="absolute right-1.5 top-1.5" onClick={() => dl(imgUrl, `${a.name}.${extOf(a.image?.fileName, "png")}`)} />}
           </>
         ) : (
@@ -171,6 +193,17 @@ function AssetCard({ name }: { name: string }) {
           >
             {loading ? <Loader2 size={18} className="animate-spin" /> : <ImagePlus size={18} />}
             {loading ? "Đang tải..." : "Tải ảnh lên"}
+            {a.prompt && !loading && (
+              <span
+                role="button"
+                tabIndex={0}
+                onClick={(e) => { e.stopPropagation(); if (!generating) genImage(a.name); }}
+                onKeyDown={(e) => { if (e.key === "Enter" && !generating) { e.stopPropagation(); genImage(a.name); } }}
+                className="mt-0.5 inline-flex items-center gap-1 rounded-md bg-accent px-2 py-0.5 text-[11px] font-medium text-accent-ink hover:brightness-110"
+              >
+                <Sparkles size={11} /> Tạo ảnh
+              </span>
+            )}
           </button>
         )}
       </div>
@@ -219,7 +252,7 @@ function VoiceCard({ name }: { name: string }) {
   return (
     <div
       className={`relative rounded-xl border bg-surface p-2.5 shadow-[0_1px_2px_rgb(52_34_14/0.08)] transition ${focus ? "border-accent ring-2 ring-accent/30" : "border-line-strong"} ${dim ? "opacity-35" : ""}`}
-      style={mine ? { width: DIM.assetW + 40 } : { width: DIM.assetW, height: DIM.voiceH }}
+      style={mine ? { width: DIM.assetW + 40 } : { width: DIM.assetW, minHeight: DIM.voiceH }}
     >
       <Handle type="source" position={Position.Right} id="out" className={handleCls} />
       <div className="group flex items-center gap-2">
@@ -229,11 +262,12 @@ function VoiceCard({ name }: { name: string }) {
           <div className="text-[11px] text-muted">{mine ? "Audio tự tải lên" : `Giọng của ${v.who}`}</div>
         </div>
         {url && v.file && <button onClick={(e) => { e.stopPropagation(); void dl(url, `${v.name}.${extOf(v.file?.fileName, "wav")}`); }} title="Tải xuống" aria-label="Tải xuống" className="nodrag nopan grid h-6 w-6 shrink-0 place-items-center rounded-md text-muted transition hover:bg-surface-3 hover:text-accent"><Download size={13} /></button>}
+        {v.file && <button onClick={(e) => { e.stopPropagation(); pickAudio(v.name); }} title="Đổi file audio" aria-label="Đổi file audio" className="nodrag nopan grid h-6 w-6 shrink-0 place-items-center rounded-md text-muted transition hover:bg-surface-3 hover:text-accent"><Pencil size={12} /></button>}
         {mine && <button onClick={(e) => { e.stopPropagation(); removeCustom(mine.id); }} title="Xóa node" aria-label="Xóa node" className="nodrag nopan grid h-6 w-6 shrink-0 place-items-center rounded-md text-muted transition hover:bg-err/10 hover:text-err"><Trash2 size={13} /></button>}
       </div>
       {!mine && <p className="mt-2 line-clamp-2 text-[11px] leading-snug text-subtle">{v.desc || "Chưa có mô tả giọng."}</p>}
-      {mine && url && <audio controls src={url} preload="metadata" className="nodrag nopan mt-2 h-8 w-full" />}
-      {mine && !v.file && (
+      {url && <audio controls src={url} preload="metadata" className="nodrag nopan mt-2 h-8 w-full" />}
+      {!v.file && (
         <button onClick={(e) => { e.stopPropagation(); pickAudio(v.name); }} disabled={busy === v.name} className="nodrag nopan mt-2 flex w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-line-strong py-2 text-[11.5px] text-muted transition hover:border-accent hover:text-accent">
           {busy === v.name ? <Loader2 size={14} className="animate-spin" /> : <Mic size={14} />}{busy === v.name ? "Đang tải..." : "Tải audio lên"}
         </button>

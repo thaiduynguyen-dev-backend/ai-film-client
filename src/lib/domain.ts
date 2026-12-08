@@ -7,8 +7,9 @@
 export const LIMITS = {
   maxClip: 15,
   maxShot: 5,
-  charLimit: 15000,
-  charTarget: 14500,
+  /** Prompt ver 35 (mẫu vàng): tối đa 4.000 ký tự (kiem_mau_vang M08), mẫu vàng khoảng 3.400 */
+  charLimit: 4000,
+  charTarget: 3500,
 } as const;
 
 export type GateStatus = "done" | "active" | "todo" | "locked";
@@ -27,6 +28,8 @@ export type Asset = {
   note?: string;
   /** Nguồn ảnh với ModelArk: ảnh do model tạo, asset:// đã cấp phép, hoặc tải lên trực tiếp (ảnh mặt người thật sẽ bị chặn) */
   src?: "model" | "asset" | "upload";
+  /** Prompt ảnh (tiếng Anh) lấy từ tab Ảnh tham chiếu của xlsx, dùng để tạo ảnh bằng Seedream */
+  prompt?: string;
 };
 
 export type Voice = { name: string; who: string; desc: string; state: "Đã tạo" | "Chưa tạo"; /** File audio đã tải lên R2 */ file?: { key: string; fileName: string } };
@@ -46,6 +49,10 @@ export type ClipRun = {
   exportTaskId?: string;
   /** exportTaskId đang là bản thử 480p */
   exportDraft?: boolean;
+  /** Mã lần gửi thật thành công mới nhất (bản thử hay bản thật), dùng để lấy khung cuối gốc của BytePlus */
+  lastTaskId?: string;
+  /** Bản thử (draft) thật đã xong mới nhất: dùng để render bản cuối 1080p. done = đã có bản cuối render từ nó. */
+  draftFinal?: { runId: string; expiresAt: number | null; done: boolean };
   /** Khung cuối do BytePlus trả về (chỉ clip gửi thật) */
   lastFrameUrl?: string;
   /** Lý do khi clip gửi thật không thành công (lỗi, bị chặn kiểm duyệt, hủy) */
@@ -70,25 +77,23 @@ export type Clip = {
   free?: boolean;
 };
 
-/** 12 khối của prompt video theo skill v9 */
+/** Các khối của prompt video theo mẫu vàng ver 35 (tiêu đề 【...】 trong prompt) */
 export const BLOCKS = [
-  "Materials", "REFERENCES", "CAST RULES", "SCENE", "SPATIAL LOCK", "START STATE",
-  "CAMERA", "HARD RULES", "TIMELINE", "SOUND", "NEGATIVES + FINAL CHECK", "Lighting",
+  "Generation Goal", "Reference Asset Roles", "Subjects and Relationships",
+  "Event Script", "Sound", "Maintain Consistency",
 ];
+/** Khối mô tả từng shot (người dùng sửa chính ở đây) */
+export const TIMELINE_BLOCK = "Event Script";
+/** Khối vai trò từng ảnh và audio tham chiếu (tool tự ghép theo các @Tên đã nối) */
+export const REFS_BLOCK = "Reference Asset Roles";
 
 export const blockBudget: Record<string, string> = {
-  Materials: "300–500",
-  REFERENCES: "1.000–2.000",
-  "CAST RULES": "~400",
-  SCENE: "~700",
-  "SPATIAL LOCK": "2.500–3.200",
-  "START STATE": "~600",
-  CAMERA: "~350",
-  "HARD RULES": "~1.300",
-  TIMELINE: "3.500–4.500",
-  SOUND: "~800",
-  "NEGATIVES + FINAL CHECK": "~700",
-  Lighting: "~450",
+  "Generation Goal": "~300",
+  "Reference Asset Roles": "~900",
+  "Subjects and Relationships": "~500",
+  "Event Script": "~1.700",
+  Sound: "~200",
+  "Maintain Consistency": "~100",
 };
 
 /** Khung cuối thật của một clip, do người duyệt xem video rồi xác nhận */

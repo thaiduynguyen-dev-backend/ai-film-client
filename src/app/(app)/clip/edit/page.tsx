@@ -14,7 +14,7 @@ import Hint from "@/components/Hint";
 import { VideoDialog } from "@/components/ClipPlayer";
 import { SHOT_COLORS, blockColor } from "@/lib/palette";
 import { parseView } from "@/lib/nav";
-import { BLOCKS, LIMITS, blockBudget, type Clip } from "@/lib/domain";
+import { BLOCKS, LIMITS, TIMELINE_BLOCK, blockBudget, type Clip } from "@/lib/domain";
 import { useEpisode } from "@/lib/episode";
 import { useWorkspace } from "@/lib/workspace";
 import { videoOf, type Shot } from "@/lib/shots";
@@ -33,7 +33,7 @@ const hueOf = blockColor;
 export default function ClipsPage() {
   const { clips, shots } = useEpisode();
   if (clips.length === 0) return null; // cổng chặn trang này khi chưa nhập kịch bản
-  return <ClipsEditor key={clips.map((c) => c.id + (c.blocks.TIMELINE?.length ?? 0)).join()} initial={clips} allShots={shots} />;
+  return <ClipsEditor key={clips.map((c) => c.id + (c.blocks[TIMELINE_BLOCK]?.length ?? 0)).join()} initial={clips} allShots={shots} />;
 }
 
 function ClipsEditor({ initial, allShots }: { initial: Clip[]; allShots: Shot[] }) {
@@ -51,7 +51,7 @@ function ClipsEditor({ initial, allShots }: { initial: Clip[]; allShots: Shot[] 
   const [note, setNote] = useState("");
   const [symptom, setSymptom] = useState("");
   const [id] = useClipParam();
-  const [open, setOpen] = useState<string>("TIMELINE");
+  const [open, setOpen] = useState<string>(TIMELINE_BLOCK);
   const [watch, setWatch] = useState(false);
   const [tab, setTab] = useState<"check" | "refs" | "send">("check");
   const view = parseView(useSearchParams().get("view"));
@@ -120,8 +120,8 @@ function ClipsEditor({ initial, allShots }: { initial: Clip[]; allShots: Shot[] 
                 key={clip.id}
                 clip={clip}
                 shots={shots}
-                text={clip.blocks.TIMELINE ?? ""}
-                onText={(v) => edit("TIMELINE", v)}
+                text={clip.blocks[TIMELINE_BLOCK] ?? ""}
+                onText={(v) => edit(TIMELINE_BLOCK, v)}
                 total={total}
                 words={words}
                 over={over}
@@ -181,7 +181,7 @@ function ClipsEditor({ initial, allShots }: { initial: Clip[]; allShots: Shot[] 
                   <div key={i} className="h-full border-r border-bg/60 transition-all" style={{ width: `${(l / Math.max(total, 1)) * 100}%`, background: hueOf(i) }} title={`${BLOCKS[i]}: ${fmt(l)}`} />
                 ))}
               </div>
-              <div className="absolute inset-y-0 w-px bg-warn/80" style={{ left: `${(LIMITS.charTarget / LIMITS.charLimit) * 100}%` }} title="Mục tiêu 14.500" />
+              <div className="absolute inset-y-0 w-px bg-warn/80" style={{ left: `${(LIMITS.charTarget / LIMITS.charLimit) * 100}%` }} title="Mục tiêu 3.500" />
             </div>
             <div className="mt-3 flex flex-wrap gap-x-3 gap-y-1">
               {BLOCKS.map((b, i) => (
@@ -190,7 +190,7 @@ function ClipsEditor({ initial, allShots }: { initial: Clip[]; allShots: Shot[] 
                 </button>
               ))}
             </div>
-            {over && <p className="mt-2 text-xs text-err">Vượt giới hạn {fmt(LIMITS.charLimit)} ký tự. Cắt theo thứ tự ở Phụ lục A, không cắt Lighting, HARD RULES, CAST RULES.</p>}
+            {over && <p className="mt-2 text-xs text-err">Vượt giới hạn {fmt(LIMITS.charLimit)} ký tự. Rút gọn bớt: prompt ngắn (khoảng 3.400 ký tự) cho khung đúng hơn prompt dài.</p>}
           </div>
 
           {/* Blocks */}
@@ -219,7 +219,7 @@ function ClipsEditor({ initial, allShots }: { initial: Clip[]; allShots: Shot[] 
                         value={text}
                         onChange={(e) => edit(b, e.target.value)}
                         spellCheck={false}
-                        rows={b === "TIMELINE" || b === "SPATIAL LOCK" ? 12 : 6}
+                        rows={b === TIMELINE_BLOCK ? 12 : 6}
                         className="w-full resize-y rounded-lg border border-line-strong bg-bg/60 p-3.5 font-mono text-[12px] leading-[1.7] text-fg/90 outline-none focus:border-accent"
                       />
                       </div>

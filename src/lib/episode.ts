@@ -122,12 +122,14 @@ export function deriveEpisode(stored: Stored | null, ratio: string, runs: Record
     const image = stored.assetImages?.[a.name];
     const status = stored.assetStatus[a.name] ?? (image ? "Chờ duyệt" : "Chưa tạo");
     const used = clips.filter((c) => c.refs.includes(a.name)).map((c) => c.id);
+    const plan = d.imagePlans?.find((p) => p.name === a.name);
     return {
       id: `a${i + 1}`,
+      prompt: plan?.prompt || undefined,
       type,
       name: a.name,
       usedIn: used.length ? (used.length > 2 ? `${used[0]}–${used[used.length - 1]}` : used.join(", ")) : "",
-      ratio: type === "Nhân vật" || type === "Địa điểm" || type === "Trang phục" ? ratio : "1:1",
+      ratio: ["16:9", "9:16", "1:1", "4:3", "3:4", "21:9"].includes(plan?.ratio ?? "") ? plan!.ratio : type === "Nhân vật" || type === "Địa điểm" || type === "Trang phục" ? ratio : "1:1",
       status,
       image,
       versions: image ? 1 : 0,

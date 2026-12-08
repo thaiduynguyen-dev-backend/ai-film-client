@@ -45,6 +45,40 @@ export async function uploadAssetImage(project: string, name: string, file: File
   return body;
 }
 
+/** Tạo ảnh tài sản bằng Seedream từ prompt ảnh, lưu về R2 (tốn tiền thật). Ném Error tiếng Việt nếu thất bại. */
+export async function generateAssetImage(project: string, name: string, prompt: string, ratio: string): Promise<{ key: string; url: string; costUsd: number }> {
+  let res: Response;
+  try {
+    res = await fetch("/api/ark/images", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ project, name, prompt, ratio }) });
+  } catch {
+    throw new Error("không kết nối được máy chủ");
+  }
+  const body = await res.json().catch(() => null);
+  if (!res.ok) {
+    const m = body?.message;
+    throw new Error((Array.isArray(m) ? m.join(", ") : m) || `máy chủ trả lỗi ${res.status}`);
+  }
+  urlCache.set(body.key, { url: body.url, at: Date.now() });
+  return body;
+}
+
+/** Lưu khung cuối gốc (do BytePlus trả về) của một clip thật thành ảnh tài sản trên R2. */
+export async function saveLastFrameAsset(project: string, taskId: string, name: string): Promise<{ key: string; url: string }> {
+  let res: Response;
+  try {
+    res = await fetch(`/api/ark/tasks/${encodeURIComponent(taskId)}/last-frame`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ project, name }) });
+  } catch {
+    throw new Error("không kết nối được máy chủ");
+  }
+  const body = await res.json().catch(() => null);
+  if (!res.ok) {
+    const m = body?.message;
+    throw new Error((Array.isArray(m) ? m.join(", ") : m) || `máy chủ trả lỗi ${res.status}`);
+  }
+  urlCache.set(body.key, { url: body.url, at: Date.now() });
+  return body;
+}
+
 export const MAX_AUDIO_BYTES = 15 * 1024 * 1024;
 
 /** Kiểm audio giọng ở trình duyệt: WAV hoặc MP3, tối đa 15 MB (giới hạn của BytePlus). */

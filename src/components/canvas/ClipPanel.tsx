@@ -1,14 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { AtSign, Check, Scissors, ExternalLink, FlaskConical, Link2, Loader2, Mic, Save, Send, TriangleAlert, Undo2, X } from "lucide-react";
+import { AtSign, Check, FlaskConical, Scissors, ExternalLink, Link2, Loader2, Mic, Save, Send, TriangleAlert, Undo2, X } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { Badge, Btn } from "@/components/ui";
 import { useAssetUrl } from "@/lib/assetImages";
 import { ARK_MODELS, MODEL_LIST, usd, type ModelId, type Resolution } from "@/lib/ark";
 import type { ClipView, NameInfo } from "@/lib/canvasGraph";
 import type { ClipOpts } from "@/lib/canvasState";
-import { BLOCKS, LIMITS } from "@/lib/domain";
+import { BLOCKS, LIMITS, REFS_BLOCK } from "@/lib/domain";
+import Hint from "@/components/Hint";
 
 const sel = "h-8 w-full rounded-lg border border-line-strong bg-surface px-2 text-[13px] outline-none transition focus:border-accent";
 
@@ -90,12 +91,20 @@ type Props = {
   /** Đang chờ máy chủ nhận lệnh gửi (vài giây) */
   sending?: boolean;
   onConfirm: () => void;
+  /** Render bản cuối 1080p từ bản thử đã xong (finalCost: giá ước tính) */
+  onFinal: () => void;
+  finalizing?: boolean;
+  finalCost: number;
   onEdit: () => void;
   /** Đoạn giữ lại sau khi cắt, nếu đã cắt */
   trim?: [number, number];
+  /** Clip ngay trước đã có video: cho lấy ảnh cuối của nó làm bối cảnh */
+  prev?: { id: string; linked: boolean };
+  onScene: (prevId: string) => void;
+  scening?: boolean;
 };
 
-export default function ClipPanel({ view, names, nextV, onClose, onDraft, onOpts, onLink, onUnlink, onSave, onSend, sending, onConfirm, onEdit, trim }: Props) {
+export default function ClipPanel({ view, names, nextV, onClose, onDraft, onOpts, onLink, onUnlink, onSave, onSend, sending, onConfirm, onFinal, finalizing, finalCost, onEdit, trim, prev, onScene, scening }: Props) {
   const ta = useRef<HTMLTextAreaElement>(null);
   const [mention, setMention] = useState<{ from: number; q: string } | null>(null);
   const [hi, setHi] = useState(0);
@@ -195,7 +204,18 @@ export default function ClipPanel({ view, names, nextV, onClose, onDraft, onOpts
                   <p className="mt-2 flex items-center gap-1.5 rounded-lg bg-ok/10 px-2.5 py-1.5 text-[12px] text-ok"><Check size={13} /> Khung cuối đã xác nhận.</p>
                 ) : (
                   <>
-                    {c.run.draft && <p className="mt-2 rounded-lg bg-warn/10 px-2.5 py-1.5 text-[12px] text-warn">Đây là bản thử 480p. Xác nhận ở đây để đi tiếp và test luồng; khi chạy thật nên tạo bản thật (bỏ chọn “Chế độ thử”) rồi mới xác nhận.</p>}
+                    {c.run.draft && !c.run.simulated && c.run.draftFinal && (
+                      <div className="mt-2 rounded-lg border border-accent/30 bg-accent/5 px-2.5 py-2 text-[12px]">
+                        <div className="flex items-center gap-1 font-medium">Bản thử 480p<Hint k="c.draftFinal" size={13} /></div>
+                        {c.run.draftFinal.done
+                          ? <p className="mt-1 text-subtle">Đã render bản cuối 1080p từ bản thử này.</p>
+                          : <>
+                              <p className="mt-1 text-subtle">Ưng rồi thì render bản cuối 1080p từ đúng bản thử này (nội dung giữ nguyên). Tốn thêm tiền theo giá 1080p.{c.run.draftFinal.expiresAt ? ` Dùng được đến ${new Date(c.run.draftFinal.expiresAt).toLocaleDateString("vi-VN")}.` : ""}</p>
+                              <Btn variant="primary" size="sm" icon={finalizing ? Loader2 : Send} disabled={!!finalizing} className="mt-2 w-full" onClick={onFinal}>Render bản cuối 1080p · {usd(finalCost)}</Btn>
+                            </>}
+                      </div>
+                    )}
+                    {c.run.draft && (c.run.simulated || !c.run.draftFinal) && <p className="mt-2 rounded-lg bg-warn/10 px-2.5 py-1.5 text-[12px] text-warn">Đây là bản thử 480p. Xác nhận ở đây để đi tiếp và test luồng.</p>}
                     <Btn variant="primary" size="sm" icon={Check} className="mt-2.5 w-full" onClick={onConfirm}>{c.run.draft ? "Xác nhận khung cuối bản thử, mở clip kế" : "Xác nhận khung cuối, mở clip kế"}</Btn>
                   </>
                 )}
@@ -216,6 +236,17 @@ export default function ClipPanel({ view, names, nextV, onClose, onDraft, onOpts
               </select>
             </label>
           </div>
+          {prev && (
+            <div className="mb-2 rounded-lg border border-accent/30 bg-accent/5 px-3 py-2.5">
+              <div className="flex items-center gap-1 text-[12.5px] font-semibold">Bắt nhịp theo clip trước ({prev.id})<Hint k="c.lastFrame" size={13} /></div>
+              <p className="mt-0.5 text-[11.5px] leading-snug text-muted">Lấy khung cuối {prev.id} làm ảnh bối cảnh: model thấy ai đứng đâu, nền ra sao rồi tiếp từ đó. Ảnh nhân vật riêng lẻ không cho biết vị trí, nên các shot trung và rộng hay bị lệch.</p>
+              <p className="mt-1.5 rounded-md bg-surface/70 px-2 py-1.5 text-[11.5px] leading-snug text-muted"><b className="font-semibold text-fg">Lưu ý:</b> tool lấy <b className="font-semibold text-fg">khung cuối gốc do BytePlus trả về</b>, không chụp lại từ video. Ảnh chụp lại từ video bị BytePlus coi là mặt người thật và chặn.</p>
+              <Btn size="sm" icon={scening ? Loader2 : Link2} disabled={!!scening} onClick={() => onScene(prev.id)} className="mt-2">
+                {scening ? "Đang lấy…" : prev.linked ? "Lấy lại khung cuối làm bối cảnh" : "Dùng khung cuối làm bối cảnh"}
+              </Btn>
+              {prev.linked && <span className="ml-2 text-[11.5px] text-ok">Đã nối</span>}
+            </div>
+          )}
           {view.refs.length ? (
             <div className="grid grid-cols-2 gap-1.5">
               {view.refs.map((n) => <RefChip key={n} name={n} info={names.get(n)!} onInsert={() => insert(n)} onRemove={() => onUnlink(n)} />)}
@@ -227,7 +258,7 @@ export default function ClipPanel({ view, names, nextV, onClose, onDraft, onOpts
         {/* Mô tả shot */}
         <section>
           <div className="mb-1.5 flex items-center justify-between">
-            <h3 className="text-[13px] font-semibold">{c.free ? "Prompt" : "Mô tả các shot"} <span className="font-normal text-subtle">{c.free ? "· dán hoặc gõ cả prompt, tiếng Anh" : "· khối TIMELINE, tiếng Anh"}</span></h3>
+            <h3 className="text-[13px] font-semibold">{c.free ? "Prompt" : "Mô tả các shot"} <span className="font-normal text-subtle">{c.free ? "· dán hoặc gõ cả prompt, tiếng Anh" : "· khối Event Script, tiếng Anh"}</span></h3>
             <button onClick={() => insert("")} className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[12px] text-muted transition hover:bg-surface-3 hover:text-fg"><AtSign size={12} /> Gọi</button>
           </div>
           <div className="relative">
@@ -265,13 +296,13 @@ export default function ClipPanel({ view, names, nextV, onClose, onDraft, onOpts
         {/* Khối REFERENCES tự ghép */}
         <details className="group rounded-xl border border-line bg-surface-2/60 px-3.5 py-2.5">
           <summary className="flex cursor-pointer list-none items-center justify-between text-[13px] font-semibold">
-            <span>Khối REFERENCES <span className="font-normal text-subtle">· tự ghép theo tham chiếu đã nối</span></span>
-            <span className="font-mono text-[11.5px] font-normal text-muted">{(view.blocks.REFERENCES ?? "").length.toLocaleString("vi-VN")} ký tự</span>
+            <span>Khối Reference Asset Roles <span className="font-normal text-subtle">· tự ghép theo tham chiếu đã nối</span></span>
+            <span className="font-mono text-[11.5px] font-normal text-muted">{(view.blocks[REFS_BLOCK] ?? "").length.toLocaleString("vi-VN")} ký tự</span>
           </summary>
-          {view.blocks.REFERENCES ? (
-            <pre className="mt-2 max-h-[220px] overflow-auto whitespace-pre-wrap break-words rounded-lg bg-surface px-3 py-2 font-mono text-[11.5px] leading-relaxed text-muted">{view.blocks.REFERENCES}</pre>
+          {view.blocks[REFS_BLOCK] ? (
+            <pre className="mt-2 max-h-[220px] overflow-auto whitespace-pre-wrap break-words rounded-lg bg-surface px-3 py-2 font-mono text-[11.5px] leading-relaxed text-muted">{view.blocks[REFS_BLOCK]}</pre>
           ) : <p className="mt-2 text-[12px] text-subtle">Chưa nối tham chiếu nào nên chưa có khối này.</p>}
-          <p className="mt-2 text-[11.5px] text-subtle">Nối thêm một tài sản thì tool thêm dòng <span className="font-mono">@Tên: …</span> của nó vào đây. Gỡ ra thì dòng đó mất. Các dòng có sẵn trong file của skill được giữ nguyên.</p>
+          <p className="mt-2 text-[11.5px] text-subtle">Nối thêm một tài sản thì tool thêm dòng <span className="font-mono">… maps to @Tên; use only …</span> của nó vào đây. Gỡ ra thì dòng đó mất. Các dòng có sẵn trong file của skill được giữ nguyên.</p>
         </details>
 
         {/* Thông số */}
@@ -279,7 +310,7 @@ export default function ClipPanel({ view, names, nextV, onClose, onDraft, onOpts
           <h3 className="mb-2 text-[13px] font-semibold">Thông số gửi</h3>
           <div className="grid grid-cols-2 gap-2">
             <label className="text-[11.5px] text-muted">Model
-              <select className={sel} value={view.opts.model} onChange={(e) => { const m = e.target.value as ModelId; onOpts(m === "2.5" ? { model: m } : { model: m, draft: false }); }}>
+              <select className={sel} value={view.opts.draft ? "2.5" : view.opts.model} onChange={(e) => { const m = e.target.value as ModelId; onOpts(m === "2.5" ? { model: m } : { model: m, draft: false }); }}>
                 {MODEL_LIST.map((m) => <option key={m.key} value={m.key}>{m.label}</option>)}
               </select>
             </label>
@@ -292,11 +323,11 @@ export default function ClipPanel({ view, names, nextV, onClose, onDraft, onOpts
               <input type="number" className={sel} min={1} max={model.dur[1]} value={view.opts.dur ?? c.dur} onChange={(e) => onOpts({ dur: Math.max(1, Math.min(model.dur[1], Math.round(Number(e.target.value)) || c.dur)) })} />
             </label>
             <label className="flex cursor-pointer items-end gap-2 pb-1.5 text-[12.5px]">
-              <input type="checkbox" checked={view.opts.draft} onChange={(e) => onOpts({ draft: e.target.checked })} className="h-4 w-4 accent-[var(--accent)]" />
-              <span className="inline-flex items-center gap-1"><FlaskConical size={13} className="text-accent" /> Chế độ thử (480p)</span>
+              <input type="checkbox" checked={view.opts.draft} onChange={(e) => onOpts(e.target.checked ? { draft: true, model: "2.5" } : { draft: false })} className="h-4 w-4 accent-[var(--accent)]" />
+              <span className="inline-flex items-center gap-1"><FlaskConical size={13} className="text-accent" /> Bản thử (draft)<Hint k="c.draft" size={13} /></span>
             </label>
           </div>
-          {view.opts.draft && <p className="mt-1.5 text-[11.5px] text-subtle">Chế độ thử đang bật nên cố định Seedance 2.5 ở 480p. Chọn model khác sẽ tự tắt Chế độ thử; muốn đổi độ phân giải thì bỏ tick Chế độ thử.</p>}
+          {view.opts.draft && <p className="mt-1.5 text-[11.5px] text-subtle">Bản thử chỉ có ở Seedance 2.5 và chỉ chạy 480p. Ưng bản thử thì bấm “Render bản cuối 1080p” ở phần Kết quả: bản cuối giữ đúng nội dung bản thử, tính tiền riêng.</p>}
           {(view.opts.dur ?? c.dur) < model.dur[0] && <p className="mt-1.5 text-[11.5px] text-warn">Dưới {model.dur[0]} giây: BytePlus đã từ chối 2 giây ở chế độ tham chiếu (Seedance 2.0 và 2.5), nên nhiều khả năng sẽ bị từ chối. Bị từ chối thì không tính tiền. Thử 3 giây nếu muốn kiểm tra.</p>}
           {durOut && <p className="mt-1.5 text-[11.5px] text-warn">Độ dài khác timeline trong kịch bản ({c.dur}s). Prompt có mốc giây cố định, đổi độ dài có thể làm lệch các cú cắt.</p>}
         </section>

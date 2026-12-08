@@ -14,6 +14,8 @@ import { useWorkspace } from "./workspace";
 
 export const MOCK_VIDEO = "/mock/clip.mp4";
 export const MOCK_MS = 6000;
+/** Bản thử dùng được để render bản cuối trong 14 ngày (BytePlus, draft tạo từ 28/10/2026) */
+export const DRAFT_TTL_MS = 14 * 24 * 3600_000;
 /** Thanh tiến độ của clip thật chỉ là ước lượng theo thời gian (BytePlus không báo phần trăm): thường vài phút */
 const REAL_TYPICAL_MS = 150_000;
 const POLL_MS = 5000;
@@ -38,6 +40,9 @@ export type Run = {
   /** Chỉ có ở lần gửi thật */
   real?: boolean;
   taskId?: string;
+  /** Bản thử: hạn dùng để render bản cuối (ms). Bản cuối: mã lần chạy (bản thử) mà nó render từ. */
+  expiresAt?: number;
+  draftOf?: string;
   state?: RealState;
   videoUrl?: string;
   urlAt?: number;
@@ -112,6 +117,11 @@ export function clipRunOf(list: Run[] | undefined, now: number): ClipRun | undef
     simulated: !last.real,
     exportTaskId: (fullReal ?? anyReal)?.taskId,
     exportDraft: !fullReal && !!anyReal,
+    lastTaskId: anyReal?.taskId,
+    draftFinal: (() => {
+      const d = [...realDone].reverse().find((r) => r.draft);
+      return d ? { runId: d.id, expiresAt: d.expiresAt ?? null, done: list.some((r) => r.draftOf === d.id) } : undefined;
+    })(),
   };
 }
 
@@ -243,7 +253,28 @@ export function useRuns() {
     if (t.status === "failed") throw new Error(t.errorMessage || "BytePlus từ chối yêu cầu.");
     const cur = parse(read(key));
     const list = cur[clip] ?? [];
-    const run: Run = { id: `${clip}-R${list.length + 1}`, clip, version: list.length + 1, startedAt: clockNow(), ms: 0, ...o, real: true, taskId: t.id, state: "running" };
+    const run: Run = { id: `${clip}-R${list.length + 1}`, clip, version: list.length + 1, startedAt: clockNow(), ms: 0, ...o, real: true, taskId: t.id, state: "running", ...(o.draft ? { expiresAt: clockNow() + DRAFT_TTL_MS } : {}) };
+    write(key, { ...cur, [clip]: [...list, run] });
+    return run;
+  }, [key]);
+
+  /** Render bản cuối (1080p) từ một bản thử thật đã xong. Bản cuối giữ đúng nội dung bản thử. Ném Error (tiếng Việt) nếu bị từ chối. */
+  const finalize = useCallback(async (clip: string, draftRunId: string, cost: number) => {
+    const cur0 = parse(read(key));
+    const d = (cur0[clip] ?? []).find((r) => r.id === draftRunId);
+    if (!d?.taskId || !d.draft) throw new Error("Không thấy bản thử này.");
+    let res: Response;
+    try {
+      res = await fetch(`/api/ark/tasks/${encodeURIComponent(d.taskId)}/final`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ versionNo: (cur0[clip]?.length ?? 0) + 1 }) });
+    } catch {
+      throw new Error("Không kết nối được máy chủ.");
+    }
+    if (!res.ok) throw new Error(await apiError(res));
+    const t = (await res.json()) as TaskView;
+    if (t.status === "failed") throw new Error(t.errorMessage || "BytePlus từ chối yêu cầu.");
+    const cur = parse(read(key));
+    const list = cur[clip] ?? [];
+    const run: Run = { id: `${clip}-R${list.length + 1}`, clip, version: list.length + 1, startedAt: clockNow(), ms: 0, draft: false, model: d.model, res: "1080p", dur: d.dur, cost, real: true, taskId: t.id, state: "running", draftOf: d.id };
     write(key, { ...cur, [clip]: [...list, run] });
     return run;
   }, [key]);
@@ -268,5 +299,5 @@ export function useRuns() {
 
   // Khi không có clip nào đang chạy, trả về một mốc cố định để dữ liệu suy ra không đổi qua từng lần vẽ lại
   const latestEnd = Object.values(runs).reduce((m, l) => (l.length ? Math.max(m, endOf(l[l.length - 1])) : m), 0);
-  return { runs, now: anyRunning ? now : latestEnd + 1, anyRunning, start, startReal, confirm, clear };
+  return { runs, now: anyRunning ? now : latestEnd + 1, anyRunning, start, startReal, finalize, confirm, clear };
 }

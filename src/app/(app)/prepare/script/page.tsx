@@ -106,7 +106,7 @@ Ghi đè bằng file này?`)) throw err;
       <PageHeader icon={FileText} help="tab.script"
         eyebrow="Bước 1 · Nhập và kiểm"
         title="Nhập kịch bản"
-        desc="Nhập file KB-TAP v1, file xlsx hoặc dán thẳng văn bản. Tool đọc, kiểm và liệt kê những chỗ cần người xác nhận."
+        desc="Nhập file xlsx do skill dựng phim ver 35 xuất. Tool đọc các tab Prompt video, Ảnh, Voice, kiểm prompt bằng bộ kiểm của skill và liệt kê những chỗ cần người xác nhận."
         tag={
           data ? (
             <>
@@ -117,8 +117,6 @@ Ghi đè bằng file này?`)) throw err;
         }
         actions={
           <>
-            <Btn icon={ClipboardPaste} disabled={!!busy} onClick={() => setPasting(true)}>Dán văn bản</Btn>
-            <Btn icon={busy === "kbtap" ? Loader2 : FileUp} disabled={!!busy} onClick={() => mdInput.current?.click()}>{busy === "kbtap" ? "Đang đọc…" : "Nhập KB-TAP v1"}</Btn>
             <Btn variant="primary" icon={busy === "xlsx" ? Loader2 : FileUp} disabled={!!busy} onClick={() => xlsxInput.current?.click()}>{busy === "xlsx" ? "Đang đọc…" : "Nhập xlsx"}</Btn>
             <input ref={mdInput} type="file" accept=".md,.txt,text/markdown,text/plain" hidden onChange={onFile("kbtap")} />
             <input ref={xlsxInput} type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden onChange={onFile("xlsx")} />
@@ -174,11 +172,9 @@ Ghi đè bằng file này?`)) throw err;
           <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-accent/12 text-accent"><FileUp size={26} /></div>
           <h2 className="mt-5 text-[20px] font-semibold tracking-tight">Chưa nhập kịch bản cho {project.name} · Tập {episode}</h2>
           <p className="mt-2 max-w-[520px] text-[14px] text-muted">
-            Nhập file KB-TAP v1 (.md hoặc .txt), file xlsx có tab <span className="font-mono text-[12.5px]">Kịch bản T{"{N}"}</span>, hoặc dán thẳng văn bản. Tool đọc, kiểm bằng script của skill, rồi liệt kê beat, tài sản cần ảnh và các câu cần xác nhận.
+            Nhập file xlsx do skill dựng phim ver 35 xuất (có tab <span className="font-mono text-[12.5px]">Prompt video T{"{N}"}</span>). Tool đọc prompt từng clip, ảnh và giọng, kiểm bằng bộ kiểm của skill, rồi liệt kê tài sản cần ảnh và các lỗi cần sửa.
           </p>
           <div className="mt-6 flex flex-wrap justify-center gap-2.5">
-            <Btn icon={ClipboardPaste} disabled={!!busy} onClick={() => setPasting(true)}>Dán văn bản</Btn>
-            <Btn icon={FileUp} disabled={!!busy} onClick={() => mdInput.current?.click()}>Nhập KB-TAP v1</Btn>
             <Btn variant="primary" icon={FileUp} disabled={!!busy} onClick={() => xlsxInput.current?.click()}>Nhập xlsx</Btn>
           </div>
         </div>

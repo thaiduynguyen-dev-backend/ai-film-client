@@ -44,7 +44,7 @@ export default function WorkspaceGate({ children }: { children: ReactNode }) {
       <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-accent/12 text-accent"><FileUp size={26} /></div>
       <h1 className="mt-5 text-[24px] font-semibold tracking-tight">{project.name} · Tập {episode} chưa có kịch bản</h1>
       <p className="mt-2 text-[14px] text-muted">
-        Bắt đầu bằng cách nhập kịch bản của tập này (file KB-TAP, file xlsx hoặc dán văn bản). Sau đó tool liệt kê tài sản cần ảnh, giọng, rồi tới prompt và clip.
+        Bắt đầu bằng cách nhập kịch bản của tập này (file xlsx do skill dựng phim ver 35 xuất). Sau đó tool liệt kê tài sản cần ảnh, giọng, rồi tới prompt và clip.
       </p>
       <div className="mt-6 flex flex-wrap justify-center gap-2.5">
         <Link href="/prepare/script"><Btn variant="primary" icon={FileUp}>Nhập kịch bản</Btn></Link>

@@ -87,6 +87,8 @@ export type Stored = {
   assetImages?: Record<string, { key: string; fileName: string }>;
   /** File audio giọng đã tải lên R2 của từng giọng, khóa là tên giọng (ví dụ MaraVoice) */
   voiceFiles?: Record<string, { key: string; fileName: string }>;
+  /** Ảnh tạo bằng Seedream chưa chọn làm ảnh chính, khóa là tên tài sản (mới nhất ở đầu) */
+  assetCandidates?: Record<string, { key: string; at: number }[]>;
   /** Đã chọn vẫn tiếp tục dù bộ kiểm báo lỗi E (khi file do bản skill khác ghi) */
   ackErrors?: boolean;
   label: string;
@@ -152,6 +154,10 @@ export function useImportedScript() {
         void _old;
         return { ...s, assetImages: { ...(s.assetImages ?? {}), [name]: image }, assetStatus: status };
       }),
+    addCandidate: (name: string, c: { key: string; at: number }) =>
+      patch((s) => ({ ...s, assetCandidates: { ...(s.assetCandidates ?? {}), [name]: [c, ...(s.assetCandidates?.[name] ?? [])].slice(0, 24) } })),
+    removeCandidate: (name: string, key: string) =>
+      patch((s) => ({ ...s, assetCandidates: { ...(s.assetCandidates ?? {}), [name]: (s.assetCandidates?.[name] ?? []).filter((c) => c.key !== key) } })),
     setVoiceFile: (name: string, file: { key: string; fileName: string }) =>
       patch((s) => ({ ...s, voiceFiles: { ...(s.voiceFiles ?? {}), [name]: file } })),
     setAckErrors: (v: boolean) => patch((s) => ({ ...s, ackErrors: v })),
@@ -195,7 +201,7 @@ export type ImportRequest =
   | { kind: "text"; text: string; skill?: string };
 
 /** Một skill dựng phim có trên máy chủ (mỗi skill một thư mục trong server/skills) */
-export type SkillInfo = { id: string; name: string; version: string; format: "v9" | "v20" | "khác"; isDefault: boolean };
+export type SkillInfo = { id: string; name: string; version: string; format: "v35" | "khác"; isDefault: boolean };
 
 const SKILL_KEY = (pid: string) => `afs-skill:${pid}`;
 
