@@ -6,7 +6,7 @@ import GlobalSidebar from "./GlobalSidebar";
 import WorkspaceShell from "./WorkspaceShell";
 
 /** Trang toàn cục (Trang chủ, Dự án): sidebar gọn kiểu Toonflow. Trang trong dự án: workspace toàn màn hình (Canvas | Tài liệu). */
-const GLOBAL = ["/home", "/projects", "/library"];
+const GLOBAL = ["/home", "/projects", "/library", "/agent"];
 export const isGlobalPath = (p: string) => GLOBAL.some((g) => p === g || p.startsWith(g + "/"));
 
 export default function AppShell({ children }: { children: ReactNode }) {

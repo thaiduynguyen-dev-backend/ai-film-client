@@ -23,7 +23,7 @@ export default function HomePage() {
   const sorted = useSortedProjects(projects);
   const [idea, setIdea] = useState("");
   const [ratio, setRatio] = useState<Project["ratio"]>("9:16");
-  const [dialogKey, setDialogKey] = useState(0);
+  const dialogKey = 0;
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
 
@@ -33,11 +33,10 @@ export default function HomePage() {
     router.push(to);
   };
 
-  // Gửi ý tưởng: mở hộp tạo dự án điền sẵn tên (dòng đầu) và ghi chú (cả ý tưởng) để người dùng xem lại rồi mới tạo.
+  // Gửi ý tưởng sang trang Agent (chưa chạy, người dùng bấm "Chạy agent" mới tốn tiền).
   const start = () => {
     if (!idea.trim()) return;
-    setDialogKey((k) => k + 1);
-    setCreating(true);
+    router.push(`/agent?idea=${encodeURIComponent(idea.trim().slice(0, 1500))}&ratio=${encodeURIComponent(ratio)}`);
   };
 
   return (
@@ -68,7 +67,7 @@ export default function HomePage() {
             </div>
             <div className="flex items-center gap-3">
               <span className="hidden text-[12px] text-subtle sm:block">Ctrl + Enter để tiếp tục</span>
-              <button onClick={start} disabled={!idea.trim()} aria-label="Tạo dự án từ ý tưởng" title="Tạo dự án từ ý tưởng này" className="flex h-11 w-11 items-center justify-center rounded-full bg-accent text-accent-ink shadow-[0_10px_24px_-8px_var(--accent)] transition hover:brightness-110 active:scale-95 disabled:opacity-40">
+              <button onClick={start} disabled={!idea.trim()} aria-label="Gửi ý tưởng cho agent" title="Gửi ý tưởng cho agent viết kịch bản" className="flex h-11 w-11 items-center justify-center rounded-full bg-accent text-accent-ink shadow-[0_10px_24px_-8px_var(--accent)] transition hover:brightness-110 active:scale-95 disabled:opacity-40">
                 <ArrowUp size={21} strokeWidth={2.4} />
               </button>
             </div>

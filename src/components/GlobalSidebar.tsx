@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { FolderKanban, Home, Images, MoreHorizontal, PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import { Bot, FolderKanban, Home, Images, MoreHorizontal, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { Avatar } from "./ui";
 import PasswordDialog from "./PasswordDialog";
 import AccountMenuItems from "./AccountMenu";
@@ -14,6 +14,7 @@ const KEY = "afs-gsb";
 const ITEMS = [
   { href: "/home", label: "Trang chủ", icon: Home },
   { href: "/projects", label: "Dự án", icon: FolderKanban },
+  { href: "/agent", label: "Agent", icon: Bot },
   { href: "/library", label: "Thư viện", icon: Images },
 ];
 
