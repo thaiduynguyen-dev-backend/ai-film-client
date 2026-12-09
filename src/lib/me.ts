@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { GOOGLE_MODE } from "./firebase";
 
-export type Me = { id: string; email: string; name: string | null; photoUrl: string | null; role: "admin" | "editor" | "reviewer" };
+export type Me = { id: string; email: string; name: string | null; photoUrl: string | null; role: "admin" | "editor" | "reviewer"; hasPassword?: boolean };
 
 export const ROLE_LABEL: Record<Me["role"], string> = { admin: "Admin", editor: "Editor", reviewer: "Reviewer" };
 

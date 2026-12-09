@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { AtSign, Check, FlaskConical, Scissors, ExternalLink, Link2, Loader2, Mic, Save, Send, TriangleAlert, Undo2, X } from "lucide-react";
+import { AtSign, Check, Download, FlaskConical, History, Music, Replace, Scissors, ExternalLink, Link2, Loader2, Mic, Save, Send, TriangleAlert, Undo2, X } from "lucide-react";
+import { downloadUrl } from "@/lib/download";
 import { useMemo, useRef, useState } from "react";
 import { Badge, Btn } from "@/components/ui";
 import { useAssetUrl } from "@/lib/assetImages";
@@ -96,6 +97,9 @@ type Props = {
   finalizing?: boolean;
   finalCost: number;
   onEdit: () => void;
+  onAudio: () => void;
+  onHistory: () => void;
+  onReplace: () => void;
   /** Đoạn giữ lại sau khi cắt, nếu đã cắt */
   trim?: [number, number];
   /** Clip ngay trước đã có video: cho lấy ảnh cuối của nó làm bối cảnh */
@@ -104,7 +108,7 @@ type Props = {
   scening?: boolean;
 };
 
-export default function ClipPanel({ view, names, nextV, onClose, onDraft, onOpts, onLink, onUnlink, onSave, onSend, sending, onConfirm, onFinal, finalizing, finalCost, onEdit, trim, prev, onScene, scening }: Props) {
+export default function ClipPanel({ view, names, nextV, onClose, onDraft, onOpts, onLink, onUnlink, onSave, onSend, sending, onConfirm, onFinal, finalizing, finalCost, onEdit, onAudio, onHistory, onReplace, trim, prev, onScene, scening }: Props) {
   const ta = useRef<HTMLTextAreaElement>(null);
   const [mention, setMention] = useState<{ from: number; q: string } | null>(null);
   const [hi, setHi] = useState(0);
@@ -196,8 +200,14 @@ export default function ClipPanel({ view, names, nextV, onClose, onDraft, onOpts
               <>
                 <video src={c.run.videoUrl ?? undefined} controls loop playsInline className="mx-auto max-h-[300px] rounded-lg bg-black" />
                 <div className="mt-2 flex items-center gap-2">
-                  <Btn size="sm" icon={Scissors} onClick={onEdit}>Chụp khung hình, cắt ngắn</Btn>
+                  <Btn size="sm" icon={Scissors} onClick={onEdit}>Từng khung, chụp, cắt đoạn</Btn>
+                  <Btn size="sm" icon={Download} onClick={() => void downloadUrl(c.run!.videoUrl!, `${c.id}_V${c.run!.version}.mp4`)}>Tải video</Btn>
                   {trim && <span className="text-[11.5px] text-ok">Đã cắt: {trim[0].toFixed(1)}s đến {trim[1].toFixed(1)}s</span>}
+                </div>
+                <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                  <Btn size="sm" icon={Music} onClick={onAudio}>Tách audio</Btn>
+                  <Btn size="sm" icon={History} onClick={onHistory}>Lịch sử</Btn>
+                  <Btn size="sm" icon={Replace} onClick={onReplace}>Thay video</Btn>
                 </div>
                 <p className="mt-2 text-[11.5px] leading-snug text-subtle">{c.run.simulated ? <>Video giả để xem luồng, không gọi BytePlus và không tốn tiền. Chi phí ước tính theo bảng giá: {usd(c.run.cost)}.</> : <>Video thật do BytePlus tạo, đã lưu trên R2. Chi phí tính theo số token API trả về: {usd(c.run.cost)}.</>}</p>
                 {c.run.fullConfirmed ? (

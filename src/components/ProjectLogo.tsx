@@ -14,7 +14,7 @@ export default function ProjectLogo({ project, size = 28, className = "" }: { pr
   return (
     <div
       style={{ ...box, fontSize: Math.max(11, Math.round(size * 0.42)) }}
-      className={`flex shrink-0 items-center justify-center rounded-lg bg-[linear-gradient(160deg,#ff9a2e,#c2410c)] font-bold text-white ring-1 ring-white/10 ${className}`}
+      className={`flex shrink-0 items-center justify-center rounded-lg bg-[linear-gradient(160deg,var(--accent-2),var(--accent))] font-bold text-white ring-1 ring-white/10 ${className}`}
     >
       {project.name.slice(0, 1).toUpperCase() || "?"}
     </div>

@@ -1,11 +1,10 @@
 import { NextResponse } from "next/server";
+import { forwardToBackend } from "@/lib/backendBridge";
 
-// MOCK: chấp nhận mọi email hợp lệ + mật khẩu từ 6 ký tự. Thay bằng xác thực thật khi có backend.
+// Chế độ google: chuyển sang backend (email + mật khẩu thật, backend đặt cookie phiên).
+// Chế độ mock: chấp nhận mọi email hợp lệ + mật khẩu từ 6 ký tự, chỉ để xem giao diện, KHÔNG phải bảo mật.
 export async function POST(request: Request) {
-  // Chế độ Google: không cho đăng nhập giả bằng mật khẩu (mật khẩu thật sẽ làm sau qua Firebase).
-  if (process.env.NEXT_PUBLIC_AUTH_MODE === "google") {
-    return NextResponse.json({ error: "Password sign-in is not enabled yet. Please continue with Google." }, { status: 404 });
-  }
+  if (process.env.NEXT_PUBLIC_AUTH_MODE === "google") return forwardToBackend(request, ["auth", "login"]);
   const body = await request.json().catch(() => null);
   const email = typeof body?.email === "string" ? body.email.trim() : "";
   const password = typeof body?.password === "string" ? body.password : "";

@@ -49,6 +49,9 @@ export type Run = {
   lastFrameUrl?: string;
   err?: { code: string; message: string };
   endedAt?: number;
+  /** Video do người dùng tải lên thay cho video AI (không tốn tiền) */
+  uploaded?: boolean;
+  fileName?: string;
 };
 type Saved = Record<string, Run[]>;
 
@@ -82,6 +85,7 @@ const stateOf = (r: Run, now: number): St => {
   if (r.real) return r.state === "succeeded" ? "succeeded" : r.state === "failed" || r.state === "cancelled" ? "failed" : "running";
   return now < r.startedAt + r.ms ? "running" : "succeeded";
 };
+export const runState = (r: Run, now: number): St => stateOf(r, now);
 const endOf = (r: Run) => (r.real ? (r.endedAt ?? r.startedAt) : r.startedAt + r.ms);
 
 /** Trạng thái của một clip suy ra từ danh sách lần chạy và thời gian hiện tại. */
@@ -279,6 +283,24 @@ export function useRuns() {
     return run;
   }, [key]);
 
+  /** Thay video clip bằng tệp người dùng đã tải lên máy chủ: thành lần chạy mới nhất của clip */
+  const addUpload = useCallback((clip: string, t: { id: string; videoUrl: string | null }, o: { fileName: string; dur: number; res: Resolution }) => {
+    const cur = parse(read(key));
+    const list = cur[clip] ?? [];
+    const run: Run = { id: `${clip}-R${list.length + 1}`, clip, version: list.length + 1, startedAt: clockNow(), endedAt: clockNow(), ms: 0, draft: false, model: "2.5", res: o.res, dur: o.dur, cost: 0, real: true, taskId: t.id, state: "succeeded", videoUrl: t.videoUrl ?? undefined, urlAt: clockNow(), uploaded: true, fileName: o.fileName, confirmed: true };
+    write(key, { ...cur, [clip]: [...list, run] });
+    return run;
+  }, [key]);
+
+  /** Dùng lại một lần chạy cũ: đưa nó lên làm bản hiện tại của clip (không xóa bản nào) */
+  const restore = useCallback((clip: string, runId: string) => {
+    const cur = parse(read(key));
+    const list = cur[clip] ?? [];
+    const r = list.find((x) => x.id === runId);
+    if (!r) return;
+    write(key, { ...cur, [clip]: [...list.filter((x) => x.id !== runId), r] });
+  }, [key]);
+
   /** Người duyệt xác nhận khung cuối của lần chạy xong gần nhất (bản thật hoặc bản thử), để mở khóa clip kế */
   const confirm = useCallback((clip: string) => {
     const cur = parse(read(key));
@@ -299,5 +321,5 @@ export function useRuns() {
 
   // Khi không có clip nào đang chạy, trả về một mốc cố định để dữ liệu suy ra không đổi qua từng lần vẽ lại
   const latestEnd = Object.values(runs).reduce((m, l) => (l.length ? Math.max(m, endOf(l[l.length - 1])) : m), 0);
-  return { runs, now: anyRunning ? now : latestEnd + 1, anyRunning, start, startReal, finalize, confirm, clear };
+  return { runs, now: anyRunning ? now : latestEnd + 1, anyRunning, start, startReal, finalize, confirm, clear, addUpload, restore };
 }

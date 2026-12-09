@@ -349,12 +349,12 @@ export const ClipNode = memo(function ClipNode({ data }: NodeProps) {
       </div>
 
       <div className="flex gap-3 px-3.5 py-2.5">
-        <div className={`group relative h-[88px] w-[50px] shrink-0 overflow-hidden rounded-lg ${c.run?.videoUrl ? "border border-line-strong bg-black" : "grid place-items-center border border-dashed border-line-strong bg-surface-2 text-center text-[9.5px] leading-tight text-subtle"}`}>
+        <div className={`group relative h-[112px] w-[64px] shrink-0 overflow-hidden rounded-lg ${c.run?.videoUrl ? "border border-line-strong bg-black" : "grid place-items-center border border-dashed border-line-strong bg-surface-2 text-center text-[9.5px] leading-tight text-subtle"}`}>
           {c.run?.videoUrl ? (
             <>
               <video src={c.run.videoUrl} muted loop autoPlay playsInline preload="metadata" className="h-full w-full object-cover" />
               {c.run.draft && <span className="absolute inset-x-0 bottom-0 bg-black/70 text-center text-[8.5px] font-medium text-white">THỬ</span>}
-              <DlBtn className="absolute right-0.5 top-0.5 !h-5 !w-5" title="Tải video" onClick={() => dl(c.run!.videoUrl!, `${c.id}_V${c.run!.version}.mp4`)} />
+              <DlBtn className="absolute bottom-1 right-1 !h-6 !w-6 !opacity-100" title="Tải video" onClick={() => dl(c.run!.videoUrl!, `${c.id}_V${c.run!.version}.mp4`)} />
             </>
           ) : c.run?.status === "running" ? (
             <span className="px-1"><Loader2 size={16} className="mx-auto mb-0.5 animate-spin text-accent" />{Math.round(c.run.progress * 100)}%</span>

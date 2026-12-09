@@ -2,11 +2,14 @@
 
 import "@xyflow/react/dist/style.css";
 import "@/components/canvas/canvas.css";
-import { Background, BackgroundVariant, Controls, MiniMap, Panel, ReactFlow, ReactFlowProvider, useNodesState, useReactFlow, type Connection, type Edge, type Node, type Viewport } from "@xyflow/react";
-import { Camera, Check, Scissors, Film, ImageIcon, LayoutGrid, Music, Play, Type, Video, Waypoints, X } from "lucide-react";
+import { Background, BackgroundVariant, Controls, MiniMap, ReactFlow, ReactFlowProvider, useNodesState, useReactFlow, type Connection, type Edge, type Node, type Viewport } from "@xyflow/react";
+import { Camera, Check, CircleHelp, Download, History as HistoryIcon, Replace, Scissors, SkipForward, Film, ImageIcon, LayoutGrid, Music, Play, Plus, Search, Type, Video, Waypoints, X } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import VideoEditor from "@/components/canvas/VideoEditor";
+import { downloadUrl } from "@/lib/download";
+import HistoryDialog from "@/components/canvas/HistoryDialog";
+import { extractAudio, uploadClipVideo, videoMeta } from "@/lib/videoOps";
 import { useTrims } from "@/lib/trims";
 import ClipPanel from "@/components/canvas/ClipPanel";
 import { CanvasCtx, type CanvasCtxValue } from "@/components/canvas/ctx";
@@ -20,7 +23,7 @@ import { useCanvasState, type CustomKind, type CustomNode } from "@/lib/canvasSt
 import type { Clip } from "@/lib/domain";
 import { useEpisode } from "@/lib/episode";
 import { useImportedScript } from "@/lib/scriptImport";
-import { clipRunOf, useRuns } from "@/lib/runs";
+import { clipRunOf, MOCK_VIDEO, useRuns } from "@/lib/runs";
 import { useArkMode } from "@/lib/arkMode";
 import { costOf, usd, type ModelId } from "@/lib/ark";
 import { useAlert, useConfirm } from "@/components/ConfirmDialog";
@@ -89,10 +92,6 @@ function Flow({ initialNodes, edges, onOpen, onClose, onPersist, onConnect, onEd
         nodeColor={(n) => (n.type === "clip" ? "var(--accent)" : n.type === "frame" || n.type === "lane" ? "transparent" : "var(--subtle)")}
         maskColor="color-mix(in srgb, var(--bg) 70%, transparent)"
       />
-      <Panel position="bottom-center" className="rf-legend">
-        <span className="inline-flex items-center gap-1.5"><i className="rf-line rf-line-ok" /> Ảnh đã duyệt</span>
-        <span className="inline-flex items-center gap-1.5"><i className="rf-line rf-line-dash" /> Chưa duyệt / chưa có ảnh</span>
-      </Panel>
     </ReactFlow>
   );
 }
@@ -121,9 +120,13 @@ function CanvasInner() {
   const audioRef = useRef<HTMLInputElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const target = useRef("");
+  const [addOpen, setAddOpen] = useState(false);
   const [menu, setMenu] = useState<{ x: number; y: number; at: { x: number; y: number }; clip?: string } | null>(null);
   const [shoot, setShoot] = useState<{ clip: string; url: string } | null>(null);
   const [shooting, setShooting] = useState(false);
+  const [hist, setHist] = useState<string | null>(null);
+  const videoRef = useRef<HTMLInputElement>(null);
+  const replaceTarget = useRef("");
   const [vp, setVp] = useState<{ ep: string; v: Viewport } | null>(null);
   const { screenToFlowPosition, getNode } = useReactFlow();
 
@@ -305,6 +308,56 @@ function CanvasInner() {
     if (url) setShoot({ clip: clipId, url });
   }, [viewMap]);
 
+  // ----- Thao tác trên video: tách audio, thay video, tải xuống -----
+  const audioOf = useCallback(async (clipId: string) => {
+    const v = viewMap.get(clipId);
+    const task = v?.clip.run?.exportTaskId;
+    if (!task) { toast({ title: "Chưa tách được audio", desc: "Chỉ clip gửi thật (hoặc video tải lên) mới có file để tách. Clip mô phỏng không có âm thanh thật.", tone: "error" }); return; }
+    setShooting(true);
+    try {
+      let name = `${clipId}Audio`, i = 1;
+      while (names.has(name)) name = `${clipId}Audio${++i}`;
+      const r = await extractAudio(task, project.id, name, trims[clipId]);
+      const pos = getNode(clipNodeId(clipId))?.position ?? { x: 0, y: 0 };
+      const all = cs.saved.custom;
+      const id = `a${all.reduce((m, c) => (c.id.startsWith("a") ? Math.max(m, Number(c.id.slice(1)) || 0) : m), 0) + 1}`;
+      const taken = all.filter((c) => c.from?.startsWith(`${clipId} · `)).length;
+      cs.addCustom({ id, kind: "audio", name, x: pos.x + DIM.clipW + 70, y: pos.y + 20 + taken * (DIM.assetH + 24), file: { key: r.key, fileName: `${name}.mp3` }, from: `${clipId} · audio` });
+      toast({ title: `Đã tách audio của ${clipId}`, desc: `Thành node âm thanh tên ${name}${trims[clipId] ? " (đúng đoạn đã cắt)" : ""}. Gõ @${name} trong prompt hoặc nối vào clip khác.`, tone: "success" });
+    } catch (err) {
+      toast({ title: "Không tách được audio", desc: err instanceof Error ? err.message : "Lỗi không rõ", tone: "error" });
+    } finally {
+      setShooting(false);
+    }
+  }, [viewMap, names, project.id, trims, getNode, cs, toast]);
+
+  const pickVideo = useCallback((clipId: string) => { replaceTarget.current = clipId; videoRef.current?.click(); }, []);
+  const onVideoFile = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const f = e.target.files?.[0];
+    e.target.value = "";
+    const clipId = replaceTarget.current;
+    if (!f || !clipId) return;
+    if (!(await ask({ title: `Thay video của ${clipId}?`, desc: "Video bạn chọn thành bản hiện tại của clip (giá 0). Các bản cũ vẫn còn trong Lịch sử, dùng lại được bất cứ lúc nào.", confirmLabel: "Thay video" }))) return;
+    setBusy(clipId);
+    try {
+      const meta = await videoMeta(f);
+      const view = viewMap.get(clipId);
+      const t = await uploadClipVideo(project.id, clipId, (runs.runs[clipId]?.length ?? 0) + 1, project.ratio, f);
+      runs.addUpload(clipId, t, { fileName: f.name, dur: meta.dur || view?.clip.dur || 0, res: meta.h >= 1000 ? "1080p" : meta.h >= 700 ? "720p" : "480p" });
+      toast({ title: `Đã thay video của ${clipId}`, desc: "Ghép và xuất sẽ dùng video này. Bản cũ còn trong Lịch sử.", tone: "success" });
+    } catch (err) {
+      toast({ title: "Không thay được video", desc: err instanceof Error ? err.message : "Lỗi không rõ", tone: "error" });
+    } finally {
+      setBusy(null);
+    }
+  }, [ask, viewMap, project.id, project.ratio, runs, toast]);
+
+  // Thêm node ở giữa vùng đang nhìn (nút + ở thanh công cụ dưới)
+  const addAtCenter = (kind: CustomKind) => {
+    const r = wrapRef.current?.getBoundingClientRect();
+    if (!r) return;
+    createNode(kind, screenToFlowPosition({ x: r.left + r.width / 2, y: r.top + r.height / 2 }));
+  };
   const openMenu = (e: MouseEvent | React.MouseEvent, clip?: string) => {
     e.preventDefault();
     const r = wrapRef.current?.getBoundingClientRect();
@@ -474,27 +527,26 @@ ${raw}`,
   const nextV = ((versions[open ?? ""] ?? []).slice(-1)[0]?.v ?? 0) + 1;
 
   if (ep.clips.length === 0) {
-    return <div className="grid h-[calc(100vh-57px)] place-items-center text-sm text-muted">Tập này chưa có clip nào.</div>;
+    return <div className="grid h-full place-items-center text-sm text-muted">Tập này chưa có clip nào.</div>;
   }
 
   return (
-    <div className="flex h-[calc(100vh-57px)] flex-col">
-      <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-line bg-surface/70 px-6 py-2.5 backdrop-blur">
-        <div className="flex items-center gap-2.5">
-          <span className="grid h-8 w-8 place-items-center rounded-lg bg-[linear-gradient(135deg,var(--accent-2),var(--accent))] text-accent-ink"><Waypoints size={17} /></span>
-          <div>
-            <h1 className="text-[15px] font-semibold leading-tight">Canvas · Tập {ep.tap}</h1>
-            <p className="text-[11.5px] leading-tight text-muted">Tài sản nối thẳng vào clip, gõ hoặc dán @Tên trong mô tả là tự nối. Chuột phải vào khoảng trống để thêm node.</p>
+    <div className="relative h-full overflow-hidden">
+      {/* Thanh nổi trên cùng: tên canvas + số liệu (trái), chế độ tạo clip + ghép thử + xếp lại (phải) */}
+      <div className="pointer-events-none absolute inset-x-3 top-3 z-30 flex flex-wrap items-start justify-between gap-2">
+        <div className="pointer-events-auto flex items-center gap-3 rounded-2xl border border-line bg-surface/90 px-3.5 py-2 shadow-[0_8px_24px_-14px_rgb(0_0_0/0.6)] backdrop-blur">
+          <span className="grid h-8 w-8 place-items-center rounded-lg bg-accent text-accent-ink"><Waypoints size={16} /></span>
+          <div className="leading-tight">
+            <h1 className="text-[14px] font-semibold">Canvas · Tập {ep.tap}</h1>
+            <p className="text-[11.5px] text-muted"><b className="font-semibold text-fg">{approved}</b>/{ep.assets.length} ảnh đã duyệt · <b className="font-semibold text-fg">{ready}</b>/{scriptViews.length} clip sẵn sàng</p>
           </div>
         </div>
-        <div className="flex items-center gap-4 text-[12.5px] text-muted">
-          <span><b className="font-semibold text-fg">{approved}</b>/{ep.assets.length} ảnh đã duyệt</span>
-          <span><b className="font-semibold text-fg">{ready}</b>/{scriptViews.length} clip sẵn sàng tạo</span>
+        <div className="pointer-events-auto flex flex-wrap items-center gap-2 rounded-2xl border border-line bg-surface/90 px-2.5 py-2 shadow-[0_8px_24px_-14px_rgb(0_0_0/0.6)] backdrop-blur">
           <button
             onClick={() => setTrialOpen(true)}
             disabled={doneN === 0}
             title={doneN === 0 ? "Chưa clip nào chạy xong để ghép thử" : "Lắp các clip đã chạy xong lại với nhau để xem chỗ nối (không tốn tiền)"}
-            className={`inline-flex items-center gap-2 rounded-lg px-4 py-1.5 text-[13px] font-semibold shadow-sm transition disabled:cursor-not-allowed disabled:opacity-40 ${doneN >= 2 ? "bg-[linear-gradient(135deg,var(--accent-2),var(--accent))] text-accent-ink ring-2 ring-accent/30 hover:brightness-110" : "bg-accent/15 text-accent hover:bg-accent/25"}`}
+            className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-1.5 text-[13px] font-semibold transition disabled:cursor-not-allowed disabled:opacity-40 ${doneN >= 2 ? "bg-accent text-accent-ink hover:brightness-110" : "bg-accent/15 text-accent hover:bg-accent/25"}`}
           >
             <Play size={14} fill="currentColor" /> Ghép thử {doneN > 0 ? `${doneN} clip` : ""}
           </button>
@@ -524,27 +576,43 @@ ${raw}`,
               </button>
             </div>
           </div>
+          <Btn size="sm" icon={LayoutGrid} onClick={() => { cs.resetLayout(); setVp(null); setResetN((n) => n + 1); setOpen(null); }}>Xếp lại</Btn>
         </div>
-        <Btn size="sm" icon={LayoutGrid} className="ml-auto" onClick={() => { cs.resetLayout(); setVp(null); setResetN((n) => n + 1); setOpen(null); }}>Xếp lại bố cục</Btn>
       </div>
 
+      {/* Thẻ nổi khi đã đủ clip: bước tiếp theo */}
       {scriptViews.length > 0 && confirmedN === scriptViews.length && (
-        <div className="flex flex-wrap items-center gap-3 border-b border-ok/30 bg-ok/10 px-6 py-2.5 text-[13px] text-ok">
-          <Check size={16} />
+        <div className="absolute bottom-[76px] left-1/2 z-30 flex -translate-x-1/2 items-center gap-3 rounded-2xl border border-ok/30 bg-surface/95 px-4 py-2.5 text-[13px] shadow-[0_12px_30px_-14px_rgb(0_0_0/0.6)] backdrop-blur">
+          <Check size={16} className="text-ok" />
           <span><b className="font-semibold">Đủ {scriptViews.length}/{scriptViews.length} clip, khoảng {totalSec} giây.</b> Bước tiếp theo là ghép thành tập.</span>
-          <span className="ml-auto flex items-center gap-2">
-            <Link href="/assemble"><Btn size="sm" variant="primary" icon={Film}>Ghép và xuất tập</Btn></Link>
-            <Link href="/notes/ledger"><Btn size="sm">Ghi Sổ chuẩn</Btn></Link>
-          </span>
+          <Link href="/assemble"><Btn size="sm" variant="primary" icon={Film}>Ghép và xuất tập</Btn></Link>
+          <Link href="/notes/ledger"><Btn size="sm">Ghi Sổ chuẩn</Btn></Link>
         </div>
       )}
       {scriptViews.length > 0 && doneN === scriptViews.length && confirmedN < scriptViews.length && (
-        <div className="flex items-center gap-2 border-b border-accent/25 bg-accent/10 px-6 py-2 text-[12.5px] text-accent">
-          Đã tạo đủ {doneN}/{scriptViews.length} clip, còn {scriptViews.length - confirmedN} clip chưa xác nhận khung cuối. Mở clip đó rồi bấm “Xác nhận khung cuối”.
+        <div className="absolute bottom-[76px] left-1/2 z-30 -translate-x-1/2 rounded-2xl border border-accent/30 bg-surface/95 px-4 py-2 text-[12.5px] text-accent shadow-[0_12px_30px_-14px_rgb(0_0_0/0.6)] backdrop-blur">
+          Đã tạo đủ {doneN}/{scriptViews.length} clip, còn {scriptViews.length - confirmedN} chưa xác nhận khung cuối. Mở clip đó rồi bấm “Xác nhận khung cuối”.
         </div>
       )}
 
-      <div ref={wrapRef} className="relative min-h-0 flex-1" onClick={() => menu && setMenu(null)}>
+      {/* Thanh công cụ giữa dưới, như Toonflow: thêm node, tìm, trợ giúp */}
+      <div className="absolute bottom-4 left-1/2 z-30 -translate-x-1/2">
+        {addOpen && (
+          <div role="menu" className="absolute bottom-full left-0 mb-2 w-[190px] rounded-xl border border-line-strong bg-surface-2 p-1.5 shadow-[0_18px_40px_-18px_rgb(0_0_0/0.6)]">
+            <div className="px-2.5 pb-1 pt-0.5 text-[10.5px] font-medium uppercase tracking-wide text-subtle">Thêm node</div>
+            {([["text", Type, "Văn bản"], ["image", ImageIcon, "Hình ảnh"], ["video", Video, "Video"], ["audio", Music, "Âm thanh"]] as const).map(([k, Ic, label]) => (
+              <button key={k} role="menuitem" onClick={() => { addAtCenter(k); setAddOpen(false); }} className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[13.5px] hover:bg-surface-3"><Ic size={15} className="text-muted" />{label}</button>
+            ))}
+          </div>
+        )}
+        <div className="flex items-center gap-1 rounded-2xl border border-line bg-surface/95 p-1.5 shadow-[0_12px_30px_-14px_rgb(0_0_0/0.7)] backdrop-blur">
+          <button onClick={() => setAddOpen((o) => !o)} aria-label="Thêm node" aria-expanded={addOpen} title="Thêm node" className={`grid h-9 w-9 place-items-center rounded-xl transition ${addOpen ? "bg-accent text-accent-ink" : "bg-surface-3 text-fg hover:bg-accent hover:text-accent-ink"}`}><Plus size={19} /></button>
+          <button onClick={() => window.dispatchEvent(new Event("open-palette"))} aria-label="Tìm" title="Tìm trang, thao tác (Ctrl K)" className="grid h-9 w-9 place-items-center rounded-xl text-muted transition hover:bg-surface-3 hover:text-fg"><Search size={17} /></button>
+          <button onClick={() => void ask({ title: "Cách dùng canvas", desc: "Kéo thả để sắp xếp node. Nối tài sản vào clip bằng cách kéo từ chấm bên phải tài sản sang clip, hoặc gõ @Tên trong mô tả clip. Đường nối xanh liền là ảnh đã duyệt, nét đứt là chưa duyệt hoặc chưa có ảnh. Chuột phải vào khoảng trống để thêm node, chuột phải vào clip đã xong để chụp khung hình. Bấm vào clip để mở bảng soạn prompt và tạo clip. Mỗi video clip có nút tải xuống.", tone: "info", single: true, confirmLabel: "Đã hiểu" })} aria-label="Trợ giúp" title="Cách dùng canvas" className="grid h-9 w-9 place-items-center rounded-xl text-muted transition hover:bg-surface-3 hover:text-fg"><CircleHelp size={17} /></button>
+        </div>
+      </div>
+
+      <div ref={wrapRef} className="absolute inset-0" onClick={() => { if (menu) setMenu(null); if (addOpen) setAddOpen(false); }}>
         <CanvasCtx.Provider value={ctx}>
           <Flow
             key={structure}
@@ -570,7 +638,13 @@ ${raw}`,
                 <div className="px-3 pb-1 pt-0.5 text-[10.5px] font-medium uppercase tracking-wide text-subtle">Chụp khung hình · {menu.clip}</div>
                 <MenuItem icon={Camera} onClick={() => { const c = menu.clip!; setMenu(null); void shootFrame(c, "first"); }}>Khung đầu</MenuItem>
                 <MenuItem icon={Camera} onClick={() => { const c = menu.clip!; setMenu(null); void shootFrame(c, "last"); }}>Khung cuối</MenuItem>
-                <MenuItem icon={Scissors} onClick={() => { const c = menu.clip!; setMenu(null); editVideo(c); }}>Trình xem: chụp, cắt...</MenuItem>
+                <MenuItem icon={Scissors} onClick={() => { const c = menu.clip!; setMenu(null); editVideo(c); }}>Cắt đoạn</MenuItem>
+                <MenuItem icon={SkipForward} onClick={() => { const c = menu.clip!; setMenu(null); editVideo(c); }}>Từng khung</MenuItem>
+                <div className="my-1 border-t border-line" />
+                <MenuItem icon={Music} onClick={() => { const c = menu.clip!; setMenu(null); void audioOf(c); }}>Tách audio</MenuItem>
+                <MenuItem icon={HistoryIcon} onClick={() => { const c = menu.clip!; setMenu(null); setHist(c); }}>Lịch sử</MenuItem>
+                <MenuItem icon={Replace} onClick={() => { const c = menu.clip!; setMenu(null); pickVideo(c); }}>Thay video</MenuItem>
+                <MenuItem icon={Download} onClick={() => { const v = viewMap.get(menu.clip!); setMenu(null); if (v?.clip.run?.videoUrl) void downloadUrl(v.clip.run.videoUrl, `${v.clip.id}_V${v.clip.run.version}.mp4`); }}>Tải xuống</MenuItem>
               </>
             ) : (
               <>
@@ -584,6 +658,7 @@ ${raw}`,
           </div>
         )}
         {shoot && <VideoEditor key={`ve-${shoot.clip}`} clip={shoot.clip} url={shoot.url} trim={trims[shoot.clip]} busy={shooting} onShoot={(t) => void shootFrame(shoot.clip, t)} onTrim={(t) => { setTrim(shoot.clip, t); toast({ title: t ? `Đã cắt ${shoot.clip}: giữ ${t[0].toFixed(1)}s đến ${t[1].toFixed(1)}s` : `Đã bỏ cắt ${shoot.clip}`, desc: t ? "Ghép và xuất sẽ dùng đoạn này. Video gốc vẫn còn, cắt lại bất cứ lúc nào." : undefined, tone: "success" }); }} onClose={() => setShoot(null)} />}
+        {hist && <HistoryDialog key={`hi-${hist}`} clip={hist} list={runs.runs[hist] ?? []} now={runs.now} mock={MOCK_VIDEO} onUse={(id) => runs.restore(hist, id)} onClose={() => setHist(null)} />}
         {openView && (
           <ClipPanel
             key={openView.clip.id}
@@ -603,6 +678,9 @@ ${raw}`,
             finalizing={finalizing === openView.clip.id}
             finalCost={openView.clip.run ? costOf(openView.clip.run.model as ModelId, "1080p", project.ratio, openView.clip.run.dur) : 0}
             onEdit={() => editVideo(openView.clip.id)}
+            onAudio={() => void audioOf(openView.clip.id)}
+            onHistory={() => setHist(openView.clip.id)}
+            onReplace={() => pickVideo(openView.clip.id)}
             prev={(() => {
               const i = allClips.findIndex((c) => c.id === openView.clip.id);
               const p = i > 0 ? viewMap.get(allClips[i - 1].id) : undefined;
@@ -620,6 +698,7 @@ ${raw}`,
         )}
       </div>
       <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={onFile} />
+      <input ref={videoRef} type="file" accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm" className="hidden" onChange={onVideoFile} />
       <input ref={audioRef} type="file" accept=".wav,.mp3,audio/wav,audio/mpeg" className="hidden" onChange={onAudio} />
       {trialOpen && (
         <div className="fixed inset-0 z-[80] grid place-items-center bg-black/45 p-4 backdrop-blur-[2px]">

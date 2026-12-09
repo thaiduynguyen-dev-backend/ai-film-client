@@ -1,11 +1,12 @@
 /* =====================================================================
    Đăng nhập Google qua Firebase (chạy ở trình duyệt).
    - GOOGLE_MODE bật bằng NEXT_PUBLIC_AUTH_MODE=google. Mặc định là mock (không cần backend).
-   - Luồng: mở cửa sổ Google → lấy ID token → gửi /api/auth/session → backend kiểm token, chỉ cho email
-     có trong danh sách, rồi đặt cookie phiên httpOnly.
+   - Luồng: mở cửa sổ Google → lấy ID token → gửi /api/auth/session → backend kiểm token (chữ ký, project, hạn,
+     google.com, email đã xác minh), kiểm domain công ty và tài khoản có sẵn, rồi đặt cookie phiên httpOnly.
+     Sau đó thoát Firebase ở trình duyệt: phiên do backend giữ, không để Firebase tự đăng nhập lại.
    ===================================================================== */
 import { getApp, getApps, initializeApp } from "firebase/app";
-import { GoogleAuthProvider, getAuth, onAuthStateChanged, onIdTokenChanged, signInWithPopup, signOut, type Auth, type User } from "firebase/auth";
+import { GoogleAuthProvider, getAuth, signInWithPopup, signOut, type Auth } from "firebase/auth";
 
 export const GOOGLE_MODE = process.env.NEXT_PUBLIC_AUTH_MODE === "google";
 
@@ -29,16 +30,6 @@ export async function signInWithGoogle(): Promise<string> {
   provider.setCustomParameters({ prompt: "select_account" });
   const cred = await signInWithPopup(firebaseAuth(), provider);
   return cred.user.getIdToken();
-}
-
-/** Người dùng Firebase hiện có (khôi phục khi mở lại trang) hoặc null. */
-export function watchAuth(cb: (u: User | null) => void) {
-  return onAuthStateChanged(firebaseAuth(), cb);
-}
-
-/** Chạy mỗi khi Firebase làm mới ID token (khoảng mỗi giờ). */
-export function watchToken(cb: (u: User | null) => void) {
-  return onIdTokenChanged(firebaseAuth(), cb);
 }
 
 export async function firebaseSignOut() {

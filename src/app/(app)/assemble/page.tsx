@@ -128,7 +128,7 @@ export default function Assemble() {
       } else setExp({ state: "running", pct: p });
     }, 350);
   };
-  const fileName = `${project.name.replace(/[^A-Za-z0-9]+/g, "_").replace(/^_|_$/g, "") || "film"}_T${tap ?? 1}.mp4`;
+  const fileName = `${project.name.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replace(/đ/g, "d").replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "") || "film"}_t${tap ?? 1}.mp4`;
 
   return (
     <Page>

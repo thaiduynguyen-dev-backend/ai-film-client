@@ -10,13 +10,14 @@ import { uploadAssetImage } from "@/lib/assetImages";
 import { useWorkspace, type Project } from "@/lib/workspace";
 
 /** Hộp thoại tạo dự án mới, dùng ở bộ chọn dự án và ở trang Tất cả dự án. */
-export default function NewProjectDialog({ open, onClose, onCreated }: { open: boolean; onClose: () => void; onCreated?: (p: Project) => void }) {
+/** `initial` chỉ có tác dụng khi hộp được dựng mới (đổi `key` ở nơi gọi để điền lại). */
+export default function NewProjectDialog({ open, onClose, onCreated, initial }: { open: boolean; onClose: () => void; onCreated?: (p: Project) => void; initial?: { name?: string; note?: string; ratio?: Project["ratio"] } }) {
   const { create, update } = useWorkspace();
   const toast = useToast();
-  const [name, setName] = useState("");
-  const [ratio, setRatio] = useState<Project["ratio"]>("9:16");
+  const [name, setName] = useState(initial?.name ?? "");
+  const [ratio, setRatio] = useState<Project["ratio"]>(initial?.ratio ?? "9:16");
   const [count, setCount] = useState(10);
-  const [note, setNote] = useState("");
+  const [note, setNote] = useState(initial?.note ?? "");
   const [logoFile, setLogoFile] = useState<File | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -47,10 +48,9 @@ export default function NewProjectDialog({ open, onClose, onCreated }: { open: b
   };
 
   return createPortal(
-    <div className="overlay-in fixed inset-0 z-[80] flex items-start justify-center bg-[rgb(10_12_24/0.45)] px-4 pt-[14vh] backdrop-blur-sm" onMouseDown={onClose}>
+    <div className="overlay-in fixed inset-0 z-[80] flex items-start justify-center bg-[rgb(10_12_24/0.45)] px-4 pt-[14vh] backdrop-blur-sm">
       <form
         onSubmit={submit}
-        onMouseDown={(e) => e.stopPropagation()}
         className="palette-in w-full max-w-[460px] rounded-2xl border border-line-strong bg-surface p-5 shadow-[0_40px_90px_-30px_rgb(10_12_24/0.6)]"
         role="dialog"
         aria-label="Tạo dự án mới"

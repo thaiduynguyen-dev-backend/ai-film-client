@@ -1,50 +1,49 @@
 @import "tailwindcss";
 
 /* ---------- Design tokens ---------- */
-/* Mặc định: trắng + cam Affica. Chế độ tối là tùy chọn. */
+/* Giao diện theo Toonflow: nền xám trung tính, màu nhấn xanh dương. Mặc định tối; sáng là tùy chọn. */
 :root {
   color-scheme: light;
-  --bg: #f6f2ec;
+  --bg: #f5f7fa;
   --surface: #ffffff;
-  --surface-2: #faf7f2;
-  --surface-3: #eee8df;
-  --line: rgb(52 34 14 / 0.09);
-  --line-strong: rgb(52 34 14 / 0.17);
-  --fg: #1a1510;
-  --muted: #5c5349;
-  --subtle: #928779;
-  --accent: #ea580c;
-  --accent-2: #ff9a2e;
+  --surface-2: #f7f8fa;
+  --surface-3: #eceef2;
+  --line: rgb(0 0 0 / 0.08);
+  --line-strong: rgb(0 0 0 / 0.15);
+  --fg: #1f2329;
+  --muted: #5f6672;
+  --subtle: #8a919c;
+  --accent: #2f7cf6;
+  --accent-2: #5b9dff;
   --accent-ink: #ffffff;
-  --ok: #0f9d6b;
-  --warn: #a16207;
-  --err: #d92d52;
-  --glow: rgb(255 138 31 / 0.18);
+  --ok: #2f9e5b;
+  --warn: #b7791f;
+  --err: #e5484d;
+  --glow: rgb(47 124 246 / 0.16);
   --shadow:
-    0 1px 0 rgb(255 255 255 / 0.9) inset,
-    0 1px 2px rgb(52 34 14 / 0.05),
-    0 16px 36px -22px rgb(84 44 8 / 0.32);
+    0 1px 2px rgb(0 0 0 / 0.04),
+    0 12px 28px -18px rgb(20 30 60 / 0.25);
 }
 
 [data-theme="dark"] {
   color-scheme: dark;
-  --bg: #0c0b0a;
-  --surface: #151311;
-  --surface-2: #1c1916;
-  --surface-3: #26221e;
+  --bg: #141414;
+  --surface: #1d1e1f;
+  --surface-2: #232425;
+  --surface-3: #2c2d2f;
   --line: rgb(255 255 255 / 0.08);
-  --line-strong: rgb(255 255 255 / 0.14);
-  --fg: #f4f1ec;
-  --muted: #a8a196;
-  --subtle: #70695f;
-  --accent: #ff8a3d;
-  --accent-2: #ffb347;
-  --accent-ink: #1a0d02;
-  --ok: #34d399;
-  --warn: #fbbf24;
-  --err: #fb7185;
-  --glow: rgb(255 138 31 / 0.16);
-  --shadow: 0 1px 0 rgb(255 255 255 / 0.05) inset, 0 12px 30px -16px rgb(0 0 0 / 0.7);
+  --line-strong: rgb(255 255 255 / 0.15);
+  --fg: #e5eaf3;
+  --muted: #a3a6ad;
+  --subtle: #6f7279;
+  --accent: #2f8cff;
+  --accent-2: #66b1ff;
+  --accent-ink: #ffffff;
+  --ok: #67c23a;
+  --warn: #e6a23c;
+  --err: #f56c6c;
+  --glow: rgb(47 140 255 / 0.18);
+  --shadow: 0 1px 0 rgb(255 255 255 / 0.03) inset, 0 12px 30px -16px rgb(0 0 0 / 0.7);
 }
 
 @theme inline {
@@ -75,9 +74,7 @@ html {
 }
 
 body {
-  background:
-    radial-gradient(900px 420px at 92% -16%, color-mix(in srgb, var(--accent-2) 14%, transparent), transparent 64%),
-    var(--bg);
+  background: var(--bg);
   background-attachment: fixed;
   color: var(--fg);
   font-family: var(--font-geist-sans), system-ui, sans-serif;
@@ -102,6 +99,8 @@ body {
 }
 
 /* Ô nhập đã có viền/vòng focus riêng, không vẽ thêm khung ngoài */
+/* Ô nhập luôn dùng màu chữ chính, không thừa hưởng màu mờ của nhãn bao quanh */
+input, textarea, select { color: var(--fg); }
 input:focus-visible, textarea:focus-visible, select:focus-visible {
   outline: none;
 }
@@ -112,7 +111,7 @@ input[type="checkbox"] {
 
 /* ---------- Utilities ---------- */
 .surface {
-  background: linear-gradient(180deg, var(--surface), color-mix(in srgb, var(--surface) 93%, var(--bg)));
+  background: var(--surface);
   border: 1px solid var(--line);
   box-shadow: var(--shadow);
 }
@@ -126,7 +125,7 @@ input[type="checkbox"] {
   border-radius: 2px;
 }
 
-/* Menu trái tối: quầng sáng cam */
+/* Menu trái: quầng sáng nhẹ */
 .sb-glow-top { background: radial-gradient(220px 150px at 20% 0%, color-mix(in srgb, var(--accent) 18%, transparent), transparent 70%); }
 .sb-glow-bottom { background: radial-gradient(260px 200px at 0% 100%, color-mix(in srgb, var(--accent-2) 11%, transparent), transparent 70%); }
 
@@ -280,7 +279,7 @@ html.theme-anim *, html.theme-anim *::before, html.theme-anim *::after {
 
 /* Thẻ tương tác: nhấc nhẹ khi hover */
 .lift { transition: transform 0.3s var(--ease-out), box-shadow 0.3s var(--ease-out), border-color 0.2s; }
-.lift:hover { transform: translateY(-3px); box-shadow: 0 1px 0 rgb(255 255 255 / 0.9) inset, 0 22px 40px -22px rgb(120 60 6 / 0.45); border-color: color-mix(in srgb, var(--accent) 30%, var(--line-strong)); }
+.lift:hover { transform: translateY(-3px); box-shadow: 0 18px 36px -22px rgb(0 0 0 / 0.55); border-color: color-mix(in srgb, var(--accent) 30%, var(--line-strong)); }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {

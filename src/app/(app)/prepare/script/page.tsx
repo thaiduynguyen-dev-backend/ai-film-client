@@ -8,8 +8,10 @@ import {
 } from "lucide-react";
 import { Badge, Btn, Card, Page, PageHeader, Poster } from "@/components/ui";
 import { useToast } from "@/components/Toast";
+import { useConfirm } from "@/components/ConfirmDialog";
 import { importScript, useImportedScript, useSkills, type ImportRequest } from "@/lib/scriptImport";
 import { useWorkspace } from "@/lib/workspace";
+import { useAssetUrl } from "@/lib/assetImages";
 
 const beatNo = (id: string) => Number(id.replace(/\D/g, "")) || 0;
 /** "beat 1–2" hoặc "beat 3" từ danh sách mã beat */
@@ -25,8 +27,17 @@ tham_chieu_khung_cuoi: CO
 gia_dinh: khong
 ...`;
 
+/** Ảnh tài sản đã có thì hiện ảnh thật, chưa có thì hiện ô màu giữ chỗ */
+function AssetThumb({ name, imageKey }: { name: string; imageKey?: string }) {
+  const url = useAssetUrl(imageKey);
+  if (!imageKey) return <Poster name={name} className="w-12" ratio="1:1" />;
+  // eslint-disable-next-line @next/next/no-img-element
+  return url ? <img src={url} alt={name} className="h-12 w-12 shrink-0 rounded-lg object-cover" /> : <div className="shimmer h-12 w-12 shrink-0 rounded-lg bg-surface-3" aria-label="Đang tải ảnh" />;
+}
+
 export default function Script() {
   const toast = useToast();
+  const ask = useConfirm();
   const router = useRouter();
   const { project, episode } = useWorkspace();
   const { stored, save, setAnswer, setAckErrors, clear } = useImportedScript();
@@ -88,9 +99,7 @@ export default function Script() {
     try {
       let id: string;
       try { id = await skills.add(file); } catch (err) {
-        if (!(err as { exists?: boolean }).exists || !window.confirm(`${(err as Error).message}
-
-Ghi đè bằng file này?`)) throw err;
+        if (!(err as { exists?: boolean }).exists || !(await ask({ title: "Ghi đè skill?", desc: (err as Error).message, tone: "warn", confirmLabel: "Ghi đè" }))) throw err;
         id = await skills.add(file, true);
       }
       toast({ title: "Đã thêm skill", desc: `${id} đã sẵn sàng và đang được chọn cho dự án này.`, tone: "success" });
@@ -253,19 +262,21 @@ Ghi đè bằng file này?`)) throw err;
         </div>
 
         <div className="space-y-5">
-          <Card title="Tài sản mới / chưa có ảnh" right={<Badge tone="warn">{data.assets.length}</Badge>}>
+          <Card title="Tài sản của tập" right={(() => { const miss = data.assets.filter((a) => !stored?.assetImages?.[a.name]).length; return miss ? <Badge tone="warn">{miss} chưa có ảnh</Badge> : <Badge tone="ok">Đủ ảnh</Badge>; })()}>
             {data.assets.length === 0 ? (
-              <p className="px-5 pb-4 text-[13px] text-muted">Không có tài sản mới nào cần làm ảnh.</p>
+              <p className="px-5 pb-4 text-[13px] text-muted">Tập này không có tài sản nào.</p>
             ) : (
               <ul className="space-y-1 px-3 pb-3">
                 {data.assets.map((a) => (
                   <li key={a.name} className="flex items-center gap-3 rounded-lg px-2 py-2 hover:bg-surface-2">
-                    <Poster name={a.name} className="w-8" ratio="1:1" />
+                    <AssetThumb name={a.name} imageKey={stored?.assetImages?.[a.name]?.key} />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate font-mono text-[13px]">{a.name}</span>
                       {a.type && <span className="block text-[11px] text-subtle">{a.type}</span>}
                     </span>
-                    <Badge tone="warn">Chưa có ảnh</Badge>
+                    {stored?.assetImages?.[a.name]
+                      ? (stored.assetStatus[a.name] === "Đã duyệt" ? <Badge tone="ok">Đã duyệt</Badge> : <Badge tone="info">Có ảnh, chờ duyệt</Badge>)
+                      : <Badge tone="warn">Chưa có ảnh</Badge>}
                   </li>
                 ))}
               </ul>

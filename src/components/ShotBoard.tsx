@@ -9,6 +9,7 @@ import { buildLinks, fmtT, type Link as ChainLink } from "@/lib/continuity";
 import { SCREEN_LABEL, SIZE_CLASS_LABEL, coverFrame, videoOf, type Shot } from "@/lib/shots";
 import { useProject } from "@/lib/store";
 import { useEpisode } from "@/lib/episode";
+import { clipRunOf, useRuns } from "@/lib/runs";
 
 function LinkPill({ link, label }: { link: ChainLink; label?: string }) {
   const err = link.issues.filter((i) => i.level === "error");
@@ -44,7 +45,17 @@ export default function ShotBoard({ clipId }: { clipId: string }) {
   const { clips, shots: epShots } = useEpisode();
   const clip = clips.find((c) => c.id === clipId);
   const list = epShots.filter((s) => s.clip === clipId);
-  const links = buildLinks(frames);
+  const runs = useRuns();
+  // Khung cuối của cả clip do BytePlus trả về (return_last_frame): đó mới là khung dùng làm reference cho clip sau
+  const lastOf = (id: string) => clipRunOf(runs.runs[id], runs.now);
+  const links = buildLinks(frames).map((l) => {
+    if (!l.cross) return l;
+    const r = lastOf(l.from.clip);
+    if (!r?.lastFrameUrl && !r?.lastTaskId) return l;
+    const issues = l.issues.filter((i) => i.code !== "NOI04" && i.code !== "NOI05");
+    if (!r.fullConfirmed) issues.push({ level: "error", code: "NOI04", msg: "Khung cuối do BytePlus trả về chưa được xác nhận nên chưa được dùng làm reference cho clip sau. Xác nhận ở Canvas." });
+    return { ...l, issues };
+  });
   const hasVideo = !!clip && !!videoOf(clip.id);
   const incoming = links.find((l) => l.cross && l.to.id === list[0]?.id);
   const outgoing = links.find((l) => l.cross && l.from.id === list[list.length - 1]?.id);
@@ -84,7 +95,13 @@ export default function ShotBoard({ clipId }: { clipId: string }) {
                   </div>
                   <ArrowRight size={14} className="text-subtle" />
                   <div className="w-[72px]">
-                    {end ? <FrameThumb frame={end} /> : <EmptyFrame label="Chưa có khung cuối" />}
+                    {i === list.length - 1 && lastOf(sh.clip)?.lastFrameUrl ? (
+                      <div className="relative overflow-hidden rounded-lg border border-line bg-black">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={lastOf(sh.clip)!.lastFrameUrl} alt={`Khung cuối ${sh.clip}`} className="aspect-[9/16] w-full object-cover" />
+                        <span className="absolute inset-x-0 bottom-0 bg-black/65 px-1 py-0.5 text-center text-[10px] text-white">Cuối clip · BytePlus</span>
+                      </div>
+                    ) : end ? <FrameThumb frame={end} /> : hasVideo && videoOf(sh.clip) ? <VideoFrame clip={sh.clip} t={Math.max(0, sh.end - 0.04)} caption="Cuối shot · cắt từ video" className="w-full" /> : <EmptyFrame label={i === list.length - 1 ? "Chưa có khung cuối" : "Chưa có video"} />}
                   </div>
                 </div>
 

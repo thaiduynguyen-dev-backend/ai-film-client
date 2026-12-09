@@ -1,8 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import Logo from "./Logo";
-import { GOOGLE_MODE, exchangeSession, firebaseSignOut, signInWithGoogle, watchAuth } from "@/lib/firebase";
+import { GOOGLE_MODE, exchangeSession, firebaseSignOut, signInWithGoogle } from "@/lib/firebase";
 import {
   ArrowRight, Check, ClipboardCheck, Clapperboard, Eye, EyeOff, Lock, Mail, ScanFace, ShieldCheck, Loader2,
 } from "lucide-react";
@@ -27,13 +27,13 @@ const features = [
 function Preview() {
   const cols = [
     { t: "TO REVIEW", c: "bg-slate-400", n: 2 },
-    { t: "RUNNING", c: "bg-orange-500", n: 3 },
+    { t: "RUNNING", c: "bg-blue-500", n: 3 },
     { t: "DONE", c: "bg-emerald-500", n: 2 },
   ];
   return (
     <div className="relative mt-9">
       {/* thông báo nổi */}
-      <div className="float absolute -top-9 right-2 z-10 flex items-center gap-2.5 rounded-xl bg-white px-3 py-2 shadow-xl shadow-orange-900/25">
+      <div className="float absolute -top-9 right-2 z-10 flex items-center gap-2.5 rounded-xl bg-white px-3 py-2 shadow-xl shadow-blue-900/25">
         <span className="flex h-7 w-7 items-center justify-center rounded-full bg-emerald-50 text-emerald-600"><Check size={15} strokeWidth={3} /></span>
         <div className="leading-tight">
           <div className="text-[12px] font-semibold text-slate-800">Last frame confirmed</div>
@@ -41,15 +41,15 @@ function Preview() {
         </div>
       </div>
 
-      <div className="overflow-hidden rounded-2xl bg-white/95 shadow-2xl shadow-orange-950/30 ring-1 ring-white/50">
+      <div className="overflow-hidden rounded-2xl bg-white/95 shadow-2xl shadow-blue-950/30 ring-1 ring-white/50">
         <div className="flex items-center gap-1.5 px-4 py-3">
-          <span className="h-2.5 w-2.5 rounded-full bg-rose-400" /><span className="h-2.5 w-2.5 rounded-full bg-amber-400" /><span className="h-2.5 w-2.5 rounded-full bg-emerald-400" />
+          <span className="h-2.5 w-2.5 rounded-full bg-rose-400" /><span className="h-2.5 w-2.5 rounded-full bg-sky-400" /><span className="h-2.5 w-2.5 rounded-full bg-emerald-400" />
           <span className="mx-auto rounded-md bg-slate-100 px-3 py-0.5 font-mono text-[10px] text-slate-500">film.affica.app/board</span>
         </div>
         <div className="bg-slate-50 p-3.5">
           <div className="grid grid-cols-3 gap-2.5">
             {[
-              ["CLIPS", "18", "text-orange-600", "bg-orange-500", 70],
+              ["CLIPS", "18", "text-blue-600", "bg-blue-500", 70],
               ["APPROVED", "88%", "text-emerald-600", "bg-emerald-500", 88],
               ["GATES", "3/10", "text-sky-600", "bg-sky-500", 30],
             ].map(([k, v, tc, bc, w]) => (
@@ -70,7 +70,7 @@ function Preview() {
                       <div className="h-1.5 w-4/5 rounded-full bg-slate-200" />
                       <div className="mt-1.5 flex items-center justify-between">
                         <div className="h-1.5 w-2/5 rounded-full bg-slate-100" />
-                        <span className="h-2 w-2 rounded-full bg-amber-400" />
+                        <span className="h-2 w-2 rounded-full bg-sky-400" />
                       </div>
                     </div>
                   ))}
@@ -83,7 +83,7 @@ function Preview() {
       </div>
 
       {/* thành viên */}
-      <div style={{ "--d": "-2.5s" } as React.CSSProperties} className="float absolute -bottom-4 left-3 flex items-center gap-2 rounded-full bg-white py-1.5 pl-1.5 pr-3.5 shadow-xl shadow-orange-950/25">
+      <div style={{ "--d": "-2.5s" } as React.CSSProperties} className="float absolute -bottom-4 left-3 flex items-center gap-2 rounded-full bg-white py-1.5 pl-1.5 pr-3.5 shadow-xl shadow-blue-950/25">
         <div className="flex -space-x-2">
           {[["LN", "from-pink-500 to-rose-500"], ["MT", "from-sky-500 to-blue-600"], ["HD", "from-violet-500 to-purple-600"], ["QT", "from-teal-400 to-cyan-500"]].map(([n, g]) => (
             <span key={n} className={`flex h-6 w-6 items-center justify-center rounded-full bg-gradient-to-br ${g} text-[8.5px] font-bold text-white ring-2 ring-white`}>{n}</span>
@@ -104,12 +104,11 @@ export default function LoginForm() {
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
   const tiltRef = useRef<HTMLDivElement>(null);
-  const handled = useRef(false);
 
   const enter = useCallback(() => {
     // Only allow returning to an internal path (prevents open redirect)
     const next = new URLSearchParams(window.location.search).get("next");
-    window.location.assign(next && next.startsWith("/") && !next.startsWith("//") ? next : "/projects");
+    window.location.assign(next && next.startsWith("/") && !next.startsWith("//") ? next : "/home");
   }, []);
 
   const login = async (body: { email: string; password: string; remember: boolean }) => {
@@ -119,7 +118,12 @@ export default function LoginForm() {
       const res = await fetch("/api/auth/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
-        setError(data.error ?? "Sign-in failed. Please try again.");
+        setError(
+          res.status === 401 ? "Incorrect email or password."
+          : res.status === 403 ? "This email can't sign in here. Use your company email, and ask an admin if your account is inactive."
+          : res.status === 429 ? "Too many attempts. Please wait a minute and try again."
+          : data.error ?? "Sign-in failed. Please try again.",
+        );
         setBusy(false);
         return;
       }
@@ -133,14 +137,16 @@ export default function LoginForm() {
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (GOOGLE_MODE) return setError("Password sign-in isn't enabled yet. Please continue with Google.");
     if (!/^\S+@\S+\.\S+$/.test(email)) return setError("Enter a valid work email, e.g. name@aficaglobal.com.");
-    if (password.length < 6) return setError("Password must be at least 6 characters.");
+    // Chế độ thật: để server quyết định đúng/sai. Chỉ chế độ thử mới kiểm độ dài ở đây.
+    if (!password) return setError("Enter your password.");
+    if (!GOOGLE_MODE && password.length < 6) return setError("Password must be at least 6 characters.");
     login({ email, password, remember });
   };
 
   const friendly = (r: { status: number; message: string }) =>
-    r.status === 403 ? "This Google account isn't authorized yet. Ask an admin to add your work email."
+    r.status === 403 ? "This Google account can't sign in. Use your company email, and ask an admin to add it if you're new."
+    : r.status === 429 ? "Too many attempts. Please wait a minute and try again."
     : r.status === 401 ? "Google sign-in could not be verified. Please try again."
     : r.message;
 
@@ -158,7 +164,8 @@ export default function LoginForm() {
         setBusy(false);
         return;
       }
-      handled.current = true;
+      // Phiên do backend giữ (cookie httpOnly). Thoát Firebase ở trình duyệt để việc đăng xuất/đổi mật khẩu có hiệu lực ở mọi nơi.
+      await firebaseSignOut();
       setDone(true);
       window.setTimeout(enter, 650);
     } catch (err) {
@@ -172,32 +179,20 @@ export default function LoginForm() {
     }
   };
 
-  // Mở lại trang khi Firebase còn nhớ tài khoản (cookie phiên đã hết hạn): tự khôi phục phiên, không bắt bấm lại.
-  useEffect(() => {
-    if (!GOOGLE_MODE) return;
-    return watchAuth(async (u) => {
-      if (!u || handled.current) return;
-      handled.current = true;
-      const r = await exchangeSession(await u.getIdToken());
-      if (r.ok) enter();
-      else handled.current = false;
-    });
-  }, [enter]);
-
   const field =
-    "h-[46px] w-full rounded-xl border bg-white pl-11 pr-4 text-[15px] text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-orange-500 focus:ring-4 focus:ring-orange-500/15";
+    "h-[46px] w-full rounded-xl border bg-white pl-11 pr-4 text-[15px] text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-blue-500 focus:ring-4 focus:ring-blue-500/15";
 
   return (
-    <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-[#f3f4f8] bg-[radial-gradient(900px_420px_at_85%_-10%,rgba(255,138,31,0.10),transparent_60%),radial-gradient(700px_380px_at_0%_110%,rgba(255,178,26,0.10),transparent_60%)] p-5 text-slate-900" style={{ colorScheme: "light" }}>
-      <div className="drift pointer-events-none absolute -left-24 top-10 h-96 w-96 rounded-full bg-orange-300/25 blur-3xl" />
-      <div className="drift pointer-events-none absolute -right-20 bottom-0 h-96 w-96 rounded-full bg-amber-300/25 blur-3xl" style={{ animationDelay: "-7s" }} />
+    <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-[#f3f4f8] bg-[radial-gradient(900px_420px_at_85%_-10%,rgba(47,140,255,0.10),transparent_60%),radial-gradient(700px_380px_at_0%_110%,rgba(90,169,255,0.10),transparent_60%)] p-5 text-slate-900" style={{ colorScheme: "light" }}>
+      <div className="drift pointer-events-none absolute -left-24 top-10 h-96 w-96 rounded-full bg-blue-300/25 blur-3xl" />
+      <div className="drift pointer-events-none absolute -right-20 bottom-0 h-96 w-96 rounded-full bg-sky-300/25 blur-3xl" style={{ animationDelay: "-7s" }} />
       <div className="reveal relative grid w-full max-w-[1150px] overflow-hidden rounded-[28px] bg-white shadow-[0_30px_80px_-30px_rgba(30,35,60,0.35)] lg:min-h-[725px] lg:grid-cols-[1fr_1.02fr]">
         {/* ===== Trái: form ===== */}
         <div className="flex flex-col px-8 pb-8 pt-8 sm:px-14">
           <div className="reveal self-start"><Logo size="xs" /></div>
 
           <div className="stagger mx-auto my-auto w-full max-w-[384px] py-8">
-            <div className="text-[11.5px] font-semibold uppercase tracking-[0.18em] text-orange-600">Affica AI Film Studio</div>
+            <div className="text-[11.5px] font-semibold uppercase tracking-[0.18em] text-blue-600">Affica AI Film Studio</div>
             <h1 className="mt-2 text-[34px] font-bold leading-tight tracking-tight">Welcome back</h1>
             <p className="mt-2 text-[14.5px] text-slate-500">Sign in to manage projects, assets and episodes.</p>
 
@@ -220,7 +215,7 @@ export default function LoginForm() {
               <label className="block">
                 <span className="mb-1.5 flex items-center justify-between text-[13px] font-medium text-slate-700">
                   Password
-                  <a href="#" className="font-medium text-orange-600 hover:underline">Forgot password?</a>
+                  <button type="button" onClick={() => setError("Ask an admin to reset your password, or continue with Google.")} className="font-medium text-blue-600 hover:underline">Forgot password?</button>
                 </span>
                 <div className="relative">
                   <Lock size={17} className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" />
@@ -230,7 +225,7 @@ export default function LoginForm() {
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="••••••••"
-                    className={`${field} pr-12 ${error && password.length < 6 ? "border-rose-400" : "border-slate-200"}`}
+                    className={`${field} pr-12 ${error && !password ? "border-rose-400" : "border-slate-200"}`}
                   />
                   <button type="button" onClick={() => setShow((s) => !s)} className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md p-1.5 text-slate-400 transition hover:text-slate-700" aria-label={show ? "Hide password" : "Show password"}>
                     {show ? <EyeOff size={18} /> : <Eye size={18} />}
@@ -239,7 +234,7 @@ export default function LoginForm() {
               </label>
 
               <label className="flex cursor-pointer items-center gap-2.5 text-[14px] text-slate-600">
-                <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} className="h-4 w-4 rounded" style={{ accentColor: "#f97316" }} />
+                <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} className="h-4 w-4 rounded" style={{ accentColor: "#2f8cff" }} />
                 Remember me
               </label>
 
@@ -248,7 +243,7 @@ export default function LoginForm() {
               <button
                 type="submit"
                 disabled={busy}
-                className="btn-shine group/btn flex h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-orange-500 to-orange-600 text-[15px] font-semibold text-white shadow-[0_10px_24px_-10px_rgba(234,88,12,0.7)] transition hover:-translate-y-px hover:shadow-[0_16px_30px_-12px_rgba(234,88,12,0.8)] active:translate-y-0 active:scale-[0.99] disabled:opacity-90"
+                className="btn-shine group/btn flex h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-blue-500 to-blue-600 text-[15px] font-semibold text-white shadow-[0_10px_24px_-10px_rgba(31,111,224,0.7)] transition hover:-translate-y-px hover:shadow-[0_16px_30px_-12px_rgba(31,111,224,0.8)] active:translate-y-0 active:scale-[0.99] disabled:opacity-90"
               >
                 {done ? <><Check size={18} strokeWidth={3} className="pop" /> Signed in</> : busy ? <><Loader2 size={18} className="animate-spin" /> Signing in…</> : <>Sign in <ArrowRight size={17} className="transition-transform group-hover/btn:translate-x-0.5" /></>}
               </button>
@@ -271,7 +266,7 @@ export default function LoginForm() {
 
         {/* ===== Phải: panel thương hiệu ===== */}
         <div
-          className="relative hidden overflow-hidden bg-[linear-gradient(135deg,#ffb400_0%,#ff8a1f_38%,#f26a0f_70%,#e8590c_100%)] p-12 text-white lg:block"
+          className="relative hidden overflow-hidden bg-[linear-gradient(135deg,#5aa9ff_0%,#2f8cff_38%,#1f6fe0_70%,#1a5fc4_100%)] p-12 text-white lg:block"
           onMouseMove={(e) => {
             const el = tiltRef.current;
             if (!el) return;

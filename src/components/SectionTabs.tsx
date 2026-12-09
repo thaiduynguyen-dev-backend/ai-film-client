@@ -87,7 +87,7 @@ export default function SectionTabs({ group }: { group: Group }) {
   const isActive = (t: Tab) => t.href === path && (t.view ? t.view === view : true);
 
   return (
-    <div className="sticky top-14 z-20 flex h-12 items-center justify-between gap-4 border-b border-line bg-bg/80 px-8 backdrop-blur-xl">
+    <div className="sticky top-0 z-20 flex h-12 items-center justify-between gap-4 border-b border-line bg-bg/80 px-8 backdrop-blur-xl">
       <nav className="flex items-center gap-0.5 rounded-xl bg-surface-3/70 p-1 ring-1 ring-inset ring-line" aria-label="Các mục trong phần này">
         {tabs.map((t) => {
           const on = isActive(t);

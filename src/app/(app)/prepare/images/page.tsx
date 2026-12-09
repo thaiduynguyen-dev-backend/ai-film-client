@@ -8,22 +8,22 @@ import ImageLightbox from "@/components/ImageLightbox";
 import { useAlert, useConfirm } from "@/components/ConfirmDialog";
 import { useToast } from "@/components/Toast";
 import { generateAssetImage, useAssetUrl } from "@/lib/assetImages";
+import { IMAGE_MODELS, imageModel, useImageModel, type ImageModelKey } from "@/lib/imageModels";
 import type { Asset } from "@/lib/domain";
 import { useEpisode } from "@/lib/episode";
 import { useHealth } from "@/lib/health";
 import { useImportedScript } from "@/lib/scriptImport";
 import { useWorkspace } from "@/lib/workspace";
 
-const PRICE = 0.035;
 const RATIOS = ["16:9", "9:16", "1:1", "4:3", "3:4", "21:9"] as const;
 const usd = (n: number) => `$${n.toFixed(3).replace(".", ",")}`;
 const tone = { "Đã duyệt": "ok", "Chờ duyệt": "warn", "Cần tạo lại": "err", "Chưa tạo": "idle" } as const;
 
-function Pic({ k, name, className = "" }: { k: string | undefined; name: string; className?: string }) {
+function Pic({ k, name, className = "", fit = "cover" }: { k: string | undefined; name: string; className?: string; fit?: "cover" | "contain" }) {
   const url = useAssetUrl(k);
   if (!k) return <div className={`grid place-items-center bg-surface-3/60 text-[11px] text-subtle ${className}`}>Chưa có ảnh</div>;
   // eslint-disable-next-line @next/next/no-img-element
-  return url ? <img src={url} alt={name} className={`object-cover ${className}`} /> : <div className={`shimmer bg-surface-3 ${className}`} aria-label="Đang tải ảnh" />;
+  return url ? <img src={url} alt={name} className={`${fit === "contain" ? "object-contain" : "object-cover"} ${className}`} /> : <div className={`shimmer bg-surface-3 ${className}`} aria-label="Đang tải ảnh" />;
 }
 
 export default function ImagesStudio() {
@@ -49,6 +49,9 @@ export default function ImagesStudio() {
   const prompt = asset ? (prompts[asset.name] ?? asset.prompt ?? "") : "";
   const ratio = asset ? (ratios[asset.name] ?? asset.ratio) : "16:9";
   const cands = useMemo(() => (asset ? (stored?.assetCandidates?.[asset.name] ?? []) : []), [asset, stored]);
+  const [mk, setMk] = useImageModel();
+  const model = imageModel(mk);
+  const PRICE = model.price;
   const edited = !!asset && prompts[asset.name] !== undefined && prompts[asset.name] !== (asset.prompt ?? "");
 
   const run = async () => {
@@ -56,9 +59,9 @@ export default function ImagesStudio() {
     if (!prompt.trim()) { toast({ title: "Chưa có prompt ảnh", desc: "Nhập prompt vào ô bên trên rồi tạo.", tone: "warn" }); return; }
     const ok = await ask({
       title: `Tạo ${count} ảnh cho ${asset.name}?`,
-      desc: "Seedream 5.0 lite của BytePlus sẽ vẽ từ prompt bên dưới. Tốn tiền thật.",
+      desc: `${model.label} của BytePlus sẽ vẽ từ prompt bên dưới. Tốn tiền thật.`,
       tone: "danger",
-      rows: [{ label: "Tài sản", value: asset.name }, { label: "Tỉ lệ", value: ratio }, { label: "Số ảnh", value: String(count) }],
+      rows: [{ label: "Tài sản", value: asset.name }, { label: "Model", value: model.label }, { label: "Tỉ lệ", value: ratio }, { label: "Số ảnh", value: String(count) }],
       amount: usd(count * PRICE),
       detail: prompt,
       note: "Ảnh lỗi hoặc bị chặn kiểm duyệt thì không tính phí. Mỗi ảnh mất vài chục giây.",
@@ -70,7 +73,7 @@ export default function ImagesStudio() {
     for (let i = 1; i <= count; i++) {
       setProgress({ name: asset.name, i, n: count });
       try {
-        const r = await generateAssetImage(project.id, asset.name, prompt, ratio);
+        const r = await generateAssetImage(project.id, asset.name, prompt, ratio, mk);
         addCandidate(asset.name, { key: r.key, at: Date.now() });
         done++;
       } catch (e) {
@@ -109,7 +112,7 @@ export default function ImagesStudio() {
                   onClick={() => setPick(a.name)}
                   className={`flex w-full items-center gap-3 rounded-lg p-2 text-left transition ${a.name === asset.name ? "bg-accent/10 ring-1 ring-accent/40" : "hover:bg-surface-3"}`}
                 >
-                  <Pic k={a.image?.key} name={a.name} className="h-12 w-12 shrink-0 rounded-lg" />
+                  <Pic k={a.image?.key} name={a.name} className="h-16 w-16 shrink-0 rounded-lg" />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-mono text-[13px] font-medium">{a.name}</span>
                     <span className="mt-0.5 flex items-center gap-1.5 text-[11.5px] text-subtle">{a.type} <Badge tone={tone[a.status]} dot={false}>{a.status}</Badge></span>
@@ -120,8 +123,15 @@ export default function ImagesStudio() {
           </ul>
 
           <div className="space-y-5">
+            {asset.image && (
+              <button type="button" onClick={() => setView({ key: asset.image!.key, name: asset.name })} aria-label={`Xem ảnh ${asset.name} to hơn`} title="Bấm để xem toàn màn hình" className="group relative block w-full overflow-hidden rounded-xl border border-line bg-black/40">
+                <Pic k={asset.image.key} name={asset.name} fit="contain" className="mx-auto max-h-[62vh] min-h-[220px] w-full" />
+                <span className="absolute right-3 top-3 flex items-center gap-1 rounded-md bg-black/65 px-2 py-1 text-[11.5px] font-medium text-white opacity-0 transition group-hover:opacity-100"><Eye size={12} /> Xem toàn màn hình</span>
+                <span className="absolute bottom-3 left-3 rounded-md bg-black/65 px-2 py-1 text-[11.5px] text-white">Ảnh hiện tại · {asset.status}</span>
+              </button>
+            )}
             <Card title={asset.name} desc={`${asset.type}${asset.usedIn ? ` · dùng ở ${asset.usedIn}` : ""}`}
-              right={asset.image ? <button type="button" onClick={() => setView({ key: asset.image!.key, name: asset.name })} title="Xem ảnh hiện tại" aria-label="Xem ảnh hiện tại"><Pic k={asset.image.key} name={asset.name} className="h-14 w-14 rounded-lg" /></button> : undefined}>
+>
               <div className="space-y-3.5 px-5 pb-5">
                 <label className="block text-[12px] font-medium text-muted">
                   <span className="flex items-center justify-between">Prompt ảnh (tiếng Anh)
@@ -132,10 +142,15 @@ export default function ImagesStudio() {
                     onChange={(e) => setPrompts((p) => ({ ...p, [asset.name]: e.target.value }))}
                     rows={5}
                     placeholder="Mô tả ảnh cần tạo. Prompt lấy từ tab Ảnh tham chiếu của xlsx, sửa được tại đây."
-                    className="mt-1.5 w-full resize-y rounded-lg border border-line-strong bg-surface px-3 py-2 font-mono text-[12.5px] leading-relaxed outline-none transition focus:border-accent"
+                    className="mt-1.5 w-full resize-y rounded-lg border border-line-strong bg-surface px-3 py-2 font-mono text-[13px] text-fg leading-relaxed outline-none transition focus:border-accent"
                   />
                 </label>
                 <div className="flex flex-wrap items-end gap-3">
+                  <label className="text-[11.5px] text-muted">Model
+                    <select value={mk} onChange={(e) => setMk(e.target.value as ImageModelKey)} className="mt-1 block h-9 rounded-lg border border-line-strong bg-surface px-2.5 text-[13px] text-fg">
+                      {IMAGE_MODELS.map((m) => <option key={m.key} value={m.key}>{m.label} · {usd(m.price)}/ảnh</option>)}
+                    </select>
+                  </label>
                   <label className="text-[11.5px] text-muted">Tỉ lệ
                     <select value={ratio} onChange={(e) => setRatios((r) => ({ ...r, [asset.name]: e.target.value }))} className="mt-1 block h-9 rounded-lg border border-line-strong bg-surface px-2.5 text-[13px] text-fg">
                       {RATIOS.map((r) => <option key={r} value={r}>{r}</option>)}
@@ -151,7 +166,7 @@ export default function ImagesStudio() {
                     <Btn variant="primary" icon={progress ? Loader2 : Wand2} disabled={!!progress || !!blockReason || !prompt.trim()} onClick={() => void run()}>Tạo {count} ảnh</Btn>
                   </div>
                 </div>
-                <p className="text-[11.5px] leading-snug text-subtle">Seedream 5.0 lite, khoảng {usd(PRICE)} mỗi ảnh. Ảnh mặt người tạo bằng model này được Seedance tin cậy (cùng tài khoản, trong 30 ngày), nên ít bị chặn hơn ảnh tải lên.</p>
+                <p className="text-[11.5px] leading-snug text-subtle">{model.label}, khoảng {usd(PRICE)} mỗi ảnh. {model.note}</p>
               </div>
             </Card>
 
@@ -159,11 +174,11 @@ export default function ImagesStudio() {
               {cands.length === 0 ? (
                 <p className="px-5 pb-5 text-[13px] text-muted">Chưa có ảnh nào. Bấm “Tạo ảnh” ở trên.</p>
               ) : (
-                <div className="grid grid-cols-2 gap-4 px-5 pb-5 md:grid-cols-3 xl:grid-cols-4">
+                <div className="grid grid-cols-1 gap-4 px-5 pb-5 md:grid-cols-2">
                   {cands.map((c) => (
                     <div key={c.key} className="surface rounded-xl p-2">
                       <button type="button" onClick={() => setView({ key: c.key, name: asset.name })} className="group relative block w-full" aria-label="Xem ảnh">
-                        <Pic k={c.key} name={asset.name} className="aspect-[4/5] w-full rounded-lg" />
+                        <Pic k={c.key} name={asset.name} fit="contain" className="max-h-[420px] min-h-[180px] w-full rounded-lg bg-black/40" />
                         <span className="absolute bottom-2 right-2 flex items-center gap-1 rounded-md bg-black/65 px-2 py-1 text-[11px] font-medium text-white opacity-0 transition group-hover:opacity-100"><Eye size={11} /> Xem</span>
                       </button>
                       <div className="mt-2 flex gap-1.5">

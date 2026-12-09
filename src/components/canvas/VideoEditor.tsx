@@ -1,11 +1,13 @@
 "use client";
 
-import { Camera, Check, Pause, Play, RotateCcw, Scissors, X } from "lucide-react";
+import { Camera, Check, ChevronLeft, ChevronRight, Pause, Play, RotateCcw, Scissors, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Trim } from "@/lib/trims";
 
 const THUMBS = 16;
 const MIN_GAP = 0.5;
+/** Seedance xuất 24 khung/giây */
+const FPS = 24;
 const fmt = (t: number) => `${String(Math.floor(t / 60)).padStart(2, "0")}:${(t % 60).toFixed(t % 60 < 9.995 ? 2 : 1).padStart(5, "0")}`;
 
 /**
@@ -97,6 +99,25 @@ export default function VideoEditor({ clip, url, trim, busy, onShoot, onTrim, on
   };
   const up = () => { drag.current = null; };
 
+  // Kéo từng khung: dừng phát rồi nhích 1 khung (Shift: 10 khung)
+  const step = useCallback((frames: number) => {
+    const v = vid.current;
+    if (!v) return;
+    v.pause();
+    const t = Math.min(v.duration || dur, Math.max(0, Math.round(v.currentTime * FPS) / FPS + frames / FPS));
+    v.currentTime = t;
+    setCur(t);
+  }, [dur]);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+      e.preventDefault();
+      step((e.key === "ArrowLeft" ? -1 : 1) * (e.shiftKey ? 10 : 1));
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [step]);
+
   const toggle = () => {
     const v = vid.current;
     if (!v) return;
@@ -117,7 +138,7 @@ export default function VideoEditor({ clip, url, trim, busy, onShoot, onTrim, on
     <div className="absolute inset-0 z-50 grid place-items-center bg-black/60 p-4 backdrop-blur-[3px]" onClick={onClose}>
       <div role="dialog" aria-label={`Xem, chụp và cắt ${clip}`} className="flex max-h-full w-[min(560px,100%)] flex-col rounded-2xl bg-[#17140f] p-4 text-white shadow-2xl ring-1 ring-white/10" onClick={(e) => e.stopPropagation()}>
         <div className="mb-3 flex items-center justify-between">
-          <h3 className="text-[14px] font-semibold">{clip} <span className="font-normal text-white/50">· xem, chụp khung hình, cắt ngắn</span></h3>
+          <h3 className="text-[14px] font-semibold">{clip} <span className="font-normal text-white/50">· xem, từng khung, chụp, cắt đoạn</span></h3>
           <button onClick={onClose} aria-label="Đóng" className="grid h-7 w-7 place-items-center rounded-lg text-white/60 transition hover:bg-white/10 hover:text-white"><X size={16} /></button>
         </div>
 
@@ -163,7 +184,9 @@ export default function VideoEditor({ clip, url, trim, busy, onShoot, onTrim, on
 
           <div className="mt-2.5 flex flex-wrap items-center gap-3">
             <button onClick={toggle} aria-label={playing ? "Tạm dừng" : "Phát"} className="grid h-8 w-8 place-items-center rounded-full bg-white/10 transition hover:bg-white/20">{playing ? <Pause size={14} /> : <Play size={14} />}</button>
-            <span className="font-mono text-[12.5px] tabular-nums text-white/80">{fmt(cur)} / {fmt(dur)}</span>
+            <button onClick={() => step(-1)} aria-label="Lùi 1 khung" title="Lùi 1 khung (←, Shift = 10 khung)" className="-mr-1.5 grid h-8 w-7 place-items-center rounded-lg text-white/70 transition hover:bg-white/10 hover:text-white"><ChevronLeft size={16} /></button>
+            <button onClick={() => step(1)} aria-label="Tiến 1 khung" title="Tiến 1 khung (→, Shift = 10 khung)" className="-ml-1 grid h-8 w-7 place-items-center rounded-lg text-white/70 transition hover:bg-white/10 hover:text-white"><ChevronRight size={16} /></button>
+            <span className="font-mono text-[12.5px] tabular-nums text-white/80">{fmt(cur)} / {fmt(dur)} <span className="text-white/45">· khung {Math.round(cur * FPS)}</span></span>
             <button onClick={() => { vid.current?.pause(); onShoot(vid.current?.currentTime ?? cur); }} disabled={busy || !dur} className="ml-auto inline-flex h-9 items-center gap-1.5 rounded-lg bg-white/10 px-3.5 text-[13px] font-medium transition hover:bg-white/20 disabled:opacity-50">
               <Camera size={14} /> {busy ? "Đang chụp..." : "Chụp"}
             </button>

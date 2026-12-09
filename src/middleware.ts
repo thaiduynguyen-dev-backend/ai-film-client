@@ -3,7 +3,7 @@ import type { NextRequest } from "next/server";
 
 /**
  * Chặn truy cập: chưa đăng nhập thì mọi trang đều chuyển về /login,
- * đã đăng nhập thì /login chuyển về Tất cả dự án.
+ * đã đăng nhập thì /login chuyển về Trang chủ.
  *
  * Dùng middleware.ts (edge) thay vì proxy.ts (Node): adapter OpenNext trên Cloudflare Workers
  * chưa chạy ổn proxy.ts khi request có cookie (lỗi `cookie.default.parse`). Next 16 sẽ in
@@ -51,7 +51,7 @@ export async function middleware(request: NextRequest) {
     return NextResponse.redirect(url);
   }
   if (authed && isLogin) {
-    return NextResponse.redirect(new URL("/projects", request.url));
+    return NextResponse.redirect(new URL("/home", request.url));
   }
   return NextResponse.next();
 }
