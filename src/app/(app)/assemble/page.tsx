@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useRef, useState } from "react";
-import { Check, Download, Film, Loader2, Pause, Play, SkipBack, SkipForward } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Check, Copy, Download, Film, History, Loader2, Pause, Play, SkipBack, SkipForward } from "lucide-react";
 import { Badge, Btn, Card, Page, PageHeader } from "@/components/ui";
 import { useToast } from "@/components/Toast";
 import { useConfirm } from "@/components/ConfirmDialog";
@@ -11,6 +11,10 @@ import { useEpisode } from "@/lib/episode";
 import { MOCK_VIDEO } from "@/lib/runs";
 import { useWorkspace } from "@/lib/workspace";
 import { trimmedLen, useTrims } from "@/lib/trims";
+
+type ExportItem = { id: string; episode: string; fileName: string; bytes: number; clipCount: number; resolution: string; createdAt: string; url: string | null };
+const when = (iso: string) => new Date(iso).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit", year: "numeric" });
+const mb = (b: number) => (b >= 1024 * 1024 ? `${(b / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
 
 export default function Assemble() {
   const { clips, tap } = useEpisode();
@@ -26,9 +30,25 @@ export default function Assemble() {
   const toast = useToast();
   const ask = useConfirm();
   const [watch, setWatch] = useState(false);
+  const [hist, setHist] = useState<ExportItem[]>([]);
+  const [histWatch, setHistWatch] = useState<ExportItem | null>(null);
   /** 1080: xuất 1080p (mặc định, tối đa); fixed: 720p; native: giữ độ phân giải gốc của clip */
   const [outSize, setOutSize] = useState<"native" | "fixed" | "1080">("1080");
   const { trims } = useTrims();
+
+  // Lịch sử các bản đã xuất của tập này (lưu ở máy chủ, đồng bộ giữa các máy)
+  const loadHist = useCallback(() => {
+    if (!project.id) return;
+    fetch(`/api/ark/exports?project=${encodeURIComponent(project.id)}&episode=${encodeURIComponent(episode)}`)
+      .then((r) => (r.ok ? r.json() : []))
+      .then((d) => { if (Array.isArray(d)) setHist(d); })
+      .catch(() => undefined);
+  }, [project.id, episode]);
+  useEffect(() => { loadHist(); }, [loadHist]);
+  const copyLink = async (it: ExportItem) => {
+    if (!it.url) return;
+    try { await navigator.clipboard.writeText(it.url); toast({ title: "Đã chép liên kết", desc: "Liên kết có hiệu lực 24 giờ, mở lại trang này để lấy liên kết mới.", tone: "success" }); } catch { toast({ title: "Không chép được", desc: "Trình duyệt chặn chép vào clipboard.", tone: "error" }); }
+  };
 
   const withVideo = clips.filter((c) => c.run?.videoUrl);
 
@@ -106,6 +126,7 @@ export default function Assemble() {
           if (j.status === "failed") throw new Error(j.error || "Ghép không thành công.");
           if (j.status === "done") {
             setExp({ state: "done", pct: 100, url: j.url, count: realClips.length });
+            loadHist();
             toast({ title: "Đã ghép xong", desc: `${realClips.length} clip thật đã ghép thành ${fileName}. Bấm Tải để lấy file.`, tone: "success" });
             return;
           }
@@ -160,6 +181,7 @@ export default function Assemble() {
       </div>
 
       {watch && <VideoModal url={exp.url ?? MOCK_VIDEO} title={fileName} onClose={() => setWatch(false)} />}
+      {histWatch?.url && <VideoModal url={histWatch.url} title={histWatch.fileName} onClose={() => setHistWatch(null)} />}
       {exp.state === "done" && (
         <div className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-ok/30 bg-ok/10 px-4 py-3 text-[13px] text-ok">
           <Check size={16} />
@@ -276,6 +298,28 @@ export default function Assemble() {
             </Card>
 
             <div className="space-y-5">
+              {hist.length > 0 && (
+                <Card title={`Lịch sử xuất (${hist.length})`} pad>
+                  <ul className="space-y-2">
+                    {hist.map((h, i) => (
+                      <li key={h.id} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-xl border border-line bg-surface-2/50 px-3 py-2.5 text-[13px]">
+                        <History size={14} className="shrink-0 text-subtle" />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-2"><span className="truncate font-mono text-[12.5px]">{h.fileName}</span>{i === 0 && <Badge tone="ok">Mới nhất</Badge>}</div>
+                          <div className="text-[12px] text-muted">{when(h.createdAt)} · {h.clipCount} clip · {h.resolution} · {mb(h.bytes)}</div>
+                        </div>
+                        {h.url ? (
+                          <div className="flex shrink-0 gap-1.5">
+                            <button onClick={() => setHistWatch(h)} className="inline-flex items-center gap-1 rounded-lg bg-surface px-2.5 py-1 text-[12.5px] font-medium ring-1 ring-line-strong transition hover:ring-accent"><Play size={13} /> Xem</button>
+                            <a href={h.url} target="_blank" rel="noreferrer" download={h.fileName} className="inline-flex items-center gap-1 rounded-lg bg-surface px-2.5 py-1 text-[12.5px] font-medium ring-1 ring-line-strong transition hover:ring-accent"><Download size={13} /> Tải</a>
+                            <button onClick={() => void copyLink(h)} aria-label="Chép liên kết" title="Chép liên kết (24 giờ)" className="inline-flex items-center rounded-lg bg-surface px-2 py-1 ring-1 ring-line-strong transition hover:ring-accent"><Copy size={13} /></button>
+                          </div>
+                        ) : <span className="text-[12px] text-err">Không lấy được liên kết</span>}
+                      </li>
+                    ))}
+                  </ul>
+                </Card>
+              )}
               <Card title="Thông số xuất" help="card.export">
                 <dl className="divide-y divide-line text-[13px]">
                   {[["Khung hình", project.ratio], ["Codec", "H.264 (crf 16) / AAC 192k"], ["Độ phân giải", outSize === "native" ? "Giữ gốc của clip" : outSize === "1080" ? "1080p (phóng to clip nhỏ hơn)" : "720p (phóng to clip nhỏ hơn)"], ["Chuẩn hóa", "24 fps, âm thanh 44,1 kHz"], ["Chuyển cảnh", "Cắt cứng"], ["Phụ đề", "Không burn-in"]].map(([k, v]) => (

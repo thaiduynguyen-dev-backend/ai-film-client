@@ -6,6 +6,10 @@ import { DEFAULT_PRICES, MODELS, claudeCost, gptCost, reviewInTok, useCostState,
 
 const usd = (n: number) => `$${n < 10 ? n.toFixed(2) : Math.round(n).toLocaleString("en-US")}`.replace(".", ",");
 const num = (n: number) => n.toLocaleString("vi-VN");
+/** Ước tính tiếng Việt khoảng 3 ký tự mỗi token (chỉ để hình dung độ dài, không phải số đo). */
+const CHARS_PER_TOKEN = 3;
+/** Số token lớn viết gọn: 1,2 triệu, 340 nghìn. */
+const fmtTok = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1).replace(".", ",")} triệu` : n >= 1e3 ? `${Math.round(n / 1e3)} nghìn` : String(Math.round(n)));
 
 /** Thanh kéo kèm ô nhập số, kéo hoặc gõ đều được. */
 function Slider({ label, hint, value, min, max, step = 1, unit, onChange }: { label: string; hint?: string; value: number; min: number; max: number; step?: number; unit?: string; onChange: (v: number) => void }) {
@@ -56,9 +60,9 @@ export default function AgentCost() {
       <div className="mt-6 grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[400px_minmax(0,1fr)]">
         <div className="space-y-5 self-start rounded-2xl border border-line bg-surface p-5">
           <h2 className="text-[15px] font-semibold">Mỗi lần chạy (1 tập)</h2>
-          <Slider label="Skill + system" hint="Phần lặp lại mỗi lần gọi (skill kịch bản cắt 24.000 ký tự)" value={s.sys} min={0} max={60000} step={500} unit="token" onChange={(v) => set({ sys: v })} />
-          <Slider label="Ý tưởng + yêu cầu" value={s.brief} min={0} max={20000} step={100} unit="token" onChange={(v) => set({ brief: v })} />
-          <Slider label="Kịch bản mỗi lần viết" hint="Đầu ra của Claude, chưa kể suy nghĩ" value={s.out} min={500} max={30000} step={250} unit="token" onChange={(v) => set({ out: v })} />
+          <Slider label="Skill + system" hint={`Phần lặp lại mỗi lần gọi (skill kịch bản cắt 24.000 ký tự) · ≈ ${num(s.sys * CHARS_PER_TOKEN)} ký tự`} value={s.sys} min={0} max={60000} step={500} unit="token" onChange={(v) => set({ sys: v })} />
+          <Slider label="Ý tưởng + yêu cầu" hint={`≈ ${num(s.brief * CHARS_PER_TOKEN)} ký tự`} value={s.brief} min={0} max={20000} step={100} unit="token" onChange={(v) => set({ brief: v })} />
+          <Slider label="Kịch bản mỗi lần viết" hint={`Đầu ra của Claude, chưa kể suy nghĩ · ≈ ${num(s.out * CHARS_PER_TOKEN)} ký tự`} value={s.out} min={500} max={30000} step={250} unit="token" onChange={(v) => set({ out: v })} />
           <Slider label="Suy nghĩ cộng thêm" hint="Thinking tính như output (ước đoán, đo thật rồi sửa)" value={s.think} min={0} max={300} step={5} unit="%" onChange={(v) => set({ think: v })} />
           <Slider label="Số vòng sửa" hint="Mỗi vòng: một model review rồi model viết sửa" value={s.rounds} min={0} max={5} unit="vòng" onChange={(v) => set({ rounds: v })} />
           <label className="flex items-center gap-2.5 text-[13px]"><input type="checkbox" checked={s.cache} onChange={(e) => set({ cache: e.target.checked })} className="h-4 w-4 accent-[var(--accent)]" /> Bật prompt cache cho phần skill lặp lại</label>
@@ -71,10 +75,12 @@ export default function AgentCost() {
 
         <div className="space-y-5">
           <div className="overflow-x-auto rounded-2xl border border-line bg-surface">
-            <table className="w-full min-w-[640px] text-[13px]">
+            <table className="w-full min-w-[820px] text-[13px]">
               <thead>
                 <tr className="border-b border-line text-left text-[12px] text-muted">
                   <th className="px-4 py-3 font-medium">Model</th>
+                  <th className="px-3 py-3 text-right font-medium">Token vào<span className="block text-[10.5px] font-normal text-subtle">mỗi tập</span></th>
+                  <th className="px-3 py-3 text-right font-medium">Token ra<span className="block text-[10.5px] font-normal text-subtle">mỗi tập</span></th>
                   <th className="px-3 py-3 text-right font-medium">Mỗi tập</th>
                   <th className="px-3 py-3 text-right font-medium">Mỗi ngày</th>
                   <th className="px-3 py-3 text-right font-medium">Mỗi tháng</th>
@@ -87,6 +93,8 @@ export default function AgentCost() {
                   return (
                     <tr key={m.key} className="border-b border-line last:border-0 align-top">
                       <td className="px-4 py-3"><b className="font-semibold">{m.label}</b><span className="block font-mono text-[11px] text-subtle">{m.id}</span></td>
+                      <td className="px-3 py-3 text-right font-mono">{num(Math.round(c.tin))}<span className="block text-[10.5px] font-sans text-subtle">{c.calls} lần gọi</span></td>
+                      <td className="px-3 py-3 text-right font-mono">{num(Math.round(c.tout))}<span className="block text-[10.5px] font-sans text-subtle">≈ {num(Math.round((c.tout * CHARS_PER_TOKEN) / 100) * 100)} ký tự</span></td>
                       <td className="px-3 py-3 text-right font-mono">{usd(runAll)}</td>
                       <td className="px-3 py-3 text-right font-mono">{usd(runAll * s.runs)}</td>
                       <td className={`px-3 py-3 text-right font-mono font-semibold ${over ? "text-err" : ""}`}>{usd(month)}</td>
@@ -96,7 +104,7 @@ export default function AgentCost() {
                           <span className="absolute inset-y-0 w-0.5 bg-fg/70" style={{ left: `${Math.min(100, (s.budget / maxMonth) * 100)}%` }} title="Ngân sách" />
                         </div>
                         <p className="mt-1 text-[11.5px] text-muted">{over ? <span className="text-err">Vượt {usd(month - s.budget)}. </span> : ""}Trong ngân sách chạy được tối đa {Number.isFinite(perDayMax) ? `${Math.floor(perDayMax)} tập mỗi ngày` : "không giới hạn"}.</p>
-                        <p className="text-[11px] text-subtle">{num(Math.round(c.tin))} token vào · {num(Math.round(c.tout))} ra · {c.calls} lần gọi{s.cache ? ` · không cache ${usd(c.noCache)}/tập` : ""}</p>
+                        <p className="text-[11px] text-subtle">Cả tháng: {fmtTok(c.tin * s.runs * s.days)} token vào · {fmtTok(c.tout * s.runs * s.days)} ra{s.cache ? ` · không cache ${usd(c.noCache)}/tập` : ""}</p>
                       </td>
                     </tr>
                   );

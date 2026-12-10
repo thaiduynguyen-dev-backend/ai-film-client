@@ -400,8 +400,8 @@ html[data-sb="collapsed"] .sb-chevron { transform: rotate(180deg); }
   animation: shimmer 5s linear infinite;
 }
 
-@keyframes float { 0%,100% { transform: translateY(0) rotate(0deg); } 50% { transform: translateY(-8px) rotate(3deg); } }
-.float { animation: float 5s ease-in-out infinite; }
+@keyframes float-logo { 0%,100% { transform: translateY(0) rotate(0deg); } 50% { transform: translateY(-8px) rotate(3deg); } }
+.float-logo { animation: float-logo 5s ease-in-out infinite; }
 
 @property --ang { syntax: "<angle>"; initial-value: 0deg; inherits: false; }
 @keyframes spin-ang { to { --ang: 360deg; } }
@@ -421,5 +421,5 @@ html[data-sb="collapsed"] .sb-chevron { transform: rotate(180deg); }
 .lift:hover { transform: translateY(-4px); box-shadow: 0 18px 40px -22px var(--accent); }
 
 @media (prefers-reduced-motion: reduce) {
-  .rise, .text-shimmer, .float, .glow-box::before, .pulse-ring { animation: none; }
+  .rise, .text-shimmer, .float-logo, .glow-box::before, .pulse-ring { animation: none; }
 }

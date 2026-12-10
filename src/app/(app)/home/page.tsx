@@ -9,6 +9,8 @@ import { NewProjectCard, ProjectCard } from "@/components/ProjectCard";
 import NewProjectDialog from "@/components/NewProjectDialog";
 import EditProjectDialog from "@/components/EditProjectDialog";
 import { useMe } from "@/lib/me";
+import { createChat } from "@/lib/chats";
+import { OPENING } from "@/lib/chatMock";
 import { markOpened, useOpened, useSortedProjects } from "@/lib/recent";
 import { useWorkspace, type Project } from "@/lib/workspace";
 
@@ -35,10 +37,10 @@ export default function HomePage() {
     router.push(to);
   };
 
-  // Gửi ý tưởng sang trang Agent (chưa chạy, người dùng bấm "Chạy agent" mới tốn tiền).
+  // Gửi ý tưởng: tạo cuộc chat mới với Agent rồi mở thẳng cuộc chat đó (Agent mở đầu bằng câu hỏi khởi động).
   const start = () => {
     if (!idea.trim()) return;
-    router.push(`/agent?idea=${encodeURIComponent(idea.trim().slice(0, 1500))}&ratio=${encodeURIComponent(ratio)}`);
+    router.push(`/agent/${createChat(idea.slice(0, 1500), ratio, OPENING)}`);
   };
 
   return (
@@ -50,10 +52,10 @@ export default function HomePage() {
       <div aria-hidden className="pointer-events-none absolute left-1/2 top-[-160px] h-[460px] w-[900px] -translate-x-1/2 rounded-full opacity-[0.22] blur-[110px]" style={{ background: "radial-gradient(closest-side, var(--accent), transparent)" }} />
       <div className="relative mx-auto w-full max-w-[1120px] px-4 pb-16 pt-8 sm:px-8 sm:pt-16 lg:px-10 lg:pt-20">
         <div className="rise flex items-center gap-3 sm:gap-4">
-          <Image src="/icon.svg" alt="" width={46} height={46} unoptimized priority className="float" />
+          <Image src="/icon.svg" alt="" width={46} height={46} unoptimized priority className="float-logo" />
           <div>
             <h1 className="text-shimmer text-[26px] font-semibold sm:text-[38px] leading-tight tracking-[-0.02em]">{me ? `Chào ${(me.name ?? me.email).split(" ").slice(-1)[0]}, hôm nay làm gì?` : "Hôm nay làm gì?"}</h1>
-            <p className="mt-0.5 text-[14px] text-muted">Gõ một ý tưởng để agent viết kịch bản, hoặc mở dự án đang làm dở.</p>
+            <p className="mt-0.5 text-[14px] text-muted">Gõ một ý tưởng để trò chuyện với Agent, hoặc mở dự án đang làm dở.</p>
           </div>
         </div>
 
@@ -74,7 +76,7 @@ export default function HomePage() {
             </div>
             <div className="flex items-center gap-3">
               <span className="hidden text-[12px] text-subtle sm:block">Ctrl + Enter để tiếp tục</span>
-              <button onClick={start} disabled={!idea.trim()} aria-label="Gửi ý tưởng cho agent" title="Gửi ý tưởng cho agent viết kịch bản" className="flex h-11 w-11 items-center justify-center rounded-full bg-[image:var(--grad)] text-accent-ink shadow-[0_10px_28px_-8px_var(--accent)] transition hover:brightness-110 active:scale-95 disabled:opacity-40 pulse-ring">
+              <button onClick={start} disabled={!idea.trim()} aria-label="Gửi ý tưởng cho agent" title="Bắt đầu cuộc chat với Agent" className="flex h-11 w-11 items-center justify-center rounded-full bg-[image:var(--grad)] text-accent-ink shadow-[0_10px_28px_-8px_var(--accent)] transition hover:brightness-110 active:scale-95 disabled:opacity-40 pulse-ring">
                 <ArrowUp size={21} strokeWidth={2.4} />
               </button>
             </div>
@@ -90,7 +92,7 @@ export default function HomePage() {
 
         <div className="mt-8 grid grid-cols-1 gap-3 sm:grid-cols-3">
           {[
-            { href: "/agent", icon: Bot, title: "Agent viết kịch bản", desc: "Claude và OpenAI viết, review chéo" },
+            { href: "/agent", icon: Bot, title: "Trò chuyện với Agent", desc: "Viết kịch bản, tạo ảnh, dựng clip, xuất phim" },
             { href: "/projects", icon: FileSpreadsheet, title: "Nhập kịch bản xlsx", desc: "Mở dự án rồi nhập ở bước Kịch bản" },
             { href: "/library", icon: Images, title: "Thư viện tài nguyên", desc: "Ảnh và giọng của mọi dự án" },
           ].map((c, i) => (

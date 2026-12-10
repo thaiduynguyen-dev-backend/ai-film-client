@@ -17,11 +17,11 @@ export default function AppShell({ children }: { children: ReactNode }) {
   const path = usePathname();
   if (isGlobalPath(path)) {
     return (
-      <div className="flex min-h-screen">
+      <div className="flex h-dvh overflow-hidden">
         <Aurora />
         <ParticleField />
         <GlobalSidebar />
-        <main className="min-w-0 flex-1">
+        <main className="min-w-0 flex-1 overflow-y-auto">
           <div className="sticky top-0 z-30"><MobileNav /><SpendBar /></div>
           <Suspense fallback={null}>{children}</Suspense>
         </main>

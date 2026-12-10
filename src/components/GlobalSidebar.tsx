@@ -44,7 +44,7 @@ export default function GlobalSidebar() {
   const toggle = () => setCollapsed((c) => { try { localStorage.setItem(KEY, c ? "0" : "1"); } catch {} return !c; });
   const item = "flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-[14.5px] transition";
   return (
-    <aside className={`sticky top-0 z-40 hidden h-screen shrink-0 flex-col border-r border-line bg-surface/60 backdrop-blur-xl transition-[width] duration-200 lg:flex ${collapsed ? "w-[68px]" : "w-[250px]"}`}>
+    <aside className={`z-40 hidden h-full shrink-0 flex-col border-r border-line bg-surface/60 backdrop-blur-xl transition-[width] duration-200 lg:flex ${collapsed ? "w-[68px]" : "w-[250px]"}`}>
       <div className={`flex items-center px-4 pb-3 pt-5 ${collapsed ? "justify-center" : "justify-between"}`}>
         {!collapsed && (
           <div className="flex min-w-0 items-center gap-2.5">
@@ -59,7 +59,7 @@ export default function GlobalSidebar() {
 
       <nav className="flex-1 space-y-1 px-3 py-2">
         {NAV_ITEMS.map((i) => {
-          const active = path === i.href || (i.href === "/projects" && path.startsWith("/projects"));
+          const active = path === i.href || path.startsWith(i.href + "/");
           return (
             <Link key={i.href} href={i.href} title={collapsed ? i.label : undefined} className={`${item} ${collapsed ? "justify-center" : ""} ${active ? "bg-[linear-gradient(90deg,color-mix(in_srgb,var(--accent)_22%,transparent),color-mix(in_srgb,var(--accent)_4%,transparent))] font-medium text-fg shadow-[inset_2px_0_0_var(--accent)]" : "text-muted hover:bg-surface-2/80 hover:text-fg"}`}>
               <i.icon size={19} className={`shrink-0 ${active ? "text-accent" : ""}`} />
