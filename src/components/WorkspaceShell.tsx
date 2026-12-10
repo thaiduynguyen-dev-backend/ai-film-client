@@ -114,10 +114,10 @@ export default function WorkspaceShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="flex h-screen flex-col overflow-hidden">
-      <header className="relative z-40 flex h-[56px] shrink-0 items-center justify-between gap-3 px-3">
+      <header className="relative z-40 flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 px-3 py-2 xl:h-[56px] xl:flex-nowrap xl:py-0">
         {/* Trái: thoát, cài đặt, dự án/tập */}
-        <div className="flex items-center gap-2">
-          <div className={`${pill} gap-0.5 px-1`}>
+        <div className="flex min-w-0 items-center gap-2">
+          <div className={`${pill} shrink-0 gap-0.5 px-1`}>
             <Link href="/home" aria-label="Về trang chủ" title="Về trang chủ" className={iconBtn}><Home size={17} /></Link>
             <Popover trigger={({ open, toggle }) => <button onClick={toggle} aria-label="Cài đặt" title="Cài đặt" aria-expanded={open} className={iconBtn}><Settings size={17} /></button>}>
               {(close) => (
@@ -130,16 +130,16 @@ export default function WorkspaceShell({ children }: { children: ReactNode }) {
           </div>
 
           <Popover trigger={({ open, toggle }) => (
-            <button onClick={toggle} aria-expanded={open} className={`${pill} max-w-[420px] gap-2.5 pl-2 pr-3 text-[14px] transition hover:border-line-strong`}>
+            <button onClick={toggle} aria-expanded={open} className={`${pill} min-w-0 max-w-[calc(100vw-9rem)] gap-2.5 pl-2 pr-3 xl:max-w-[420px] text-[14px] transition hover:border-line-strong`}>
               <ProjectLogo project={project} size={24} />
-              <span className="max-w-[200px] truncate font-medium">{project.name}</span>
+              <span className="max-w-[110px] truncate font-medium sm:max-w-[200px]">{project.name}</span>
               <span className="h-4 w-px bg-line-strong" />
               <span className="whitespace-nowrap text-muted">Tập {episode}</span>
               <ChevronDown size={14} className="text-subtle" />
             </button>
           )}>
             {(close) => (
-              <div className={`${menu} left-0 w-[340px]`}>
+              <div className={`${menu} left-0 w-[340px] max-w-[calc(100vw-1.5rem)]`}>
                 <div className="px-2.5 pb-1 pt-1 text-[11.5px] font-semibold uppercase tracking-wider text-subtle">Dự án</div>
                 <ul className="max-h-[220px] overflow-y-auto">
                   {sorted.map((p) => (
@@ -162,9 +162,9 @@ export default function WorkspaceShell({ children }: { children: ReactNode }) {
         </div>
 
         {/* Giữa: tab */}
-        <nav className={`${pill} absolute left-1/2 -translate-x-1/2 gap-1 p-1`} aria-label="Khu vực làm việc">
+        <nav className={`${pill} order-last mx-auto max-w-full gap-0.5 p-1 sm:gap-1 xl:absolute xl:left-1/2 xl:order-none xl:mx-0 xl:-translate-x-1/2`} aria-label="Khu vực làm việc">
           {tabs.map((t) => (
-            <Link key={t.href} href={t.href} aria-current={t.on ? "page" : undefined} className={`flex h-8 items-center gap-1.5 rounded-xl px-3.5 text-[13.5px] font-medium transition ${t.on ? "bg-accent text-accent-ink shadow-[0_6px_16px_-8px_var(--accent)]" : "text-muted hover:text-fg"}`}>
+            <Link key={t.href} href={t.href} aria-current={t.on ? "page" : undefined} className={`flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 text-[13px] max-[360px]:[&>svg]:hidden sm:px-3.5 sm:text-[13.5px] font-medium transition ${t.on ? "bg-accent text-accent-ink shadow-[0_6px_16px_-8px_var(--accent)]" : "text-muted hover:text-fg"}`}>
               <t.icon size={15} />{t.label}
             </Link>
           ))}

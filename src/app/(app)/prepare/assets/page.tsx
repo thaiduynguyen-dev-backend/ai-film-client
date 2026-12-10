@@ -220,7 +220,7 @@ export default function Assets() {
                 {a.image ? (
                   <>
                     <AssetImage image={a.image} name={a.name} />
-                    <div className="absolute inset-x-3.5 bottom-3.5 flex gap-1.5 opacity-0 transition focus-within:opacity-100 group-hover:opacity-100">
+                    <div className="absolute inset-x-3.5 bottom-3.5 flex gap-1.5 opacity-0 [@media(hover:none)]:opacity-100 transition focus-within:opacity-100 group-hover:opacity-100">
                       <button
                         type="button"
                         onClick={(e) => { e.stopPropagation(); setView({ key: a.image!.key, name: a.name }); }}

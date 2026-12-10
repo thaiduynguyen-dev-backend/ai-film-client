@@ -30,7 +30,7 @@ export function ProjectCard({ project, opened, onOpen, onEdit }: { project: Proj
         </div>
       </button>
       {onEdit && (
-        <button onClick={onEdit} aria-label={`Sửa dự án ${project.name}`} title="Sửa dự án" className="absolute right-3 top-3 flex h-8 w-8 items-center justify-center rounded-lg bg-black/55 text-white/90 opacity-0 backdrop-blur transition hover:bg-black/75 group-hover:opacity-100 focus-visible:opacity-100">
+        <button onClick={onEdit} aria-label={`Sửa dự án ${project.name}`} title="Sửa dự án" className="absolute right-3 top-3 flex h-8 w-8 items-center justify-center rounded-lg bg-black/55 text-white/90 opacity-0 backdrop-blur transition hover:bg-black/75 group-hover:opacity-100 [@media(hover:none)]:opacity-100 focus-visible:opacity-100">
           <Pencil size={15} />
         </button>
       )}

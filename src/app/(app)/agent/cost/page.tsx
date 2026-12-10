@@ -53,7 +53,7 @@ export default function AgentCost() {
         <button onClick={reset} className="ml-auto inline-flex h-9 items-center gap-1.5 rounded-lg border border-line-strong bg-surface px-3 text-[13px] font-medium transition hover:bg-surface-2"><RotateCcw size={14} /> Về mặc định</button>
       </div>
 
-      <div className="mt-6 grid gap-6 lg:grid-cols-[400px_1fr]">
+      <div className="mt-6 grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[400px_minmax(0,1fr)]">
         <div className="space-y-5 self-start rounded-2xl border border-line bg-surface p-5">
           <h2 className="text-[15px] font-semibold">Mỗi lần chạy (1 tập)</h2>
           <Slider label="Skill + system" hint="Phần lặp lại mỗi lần gọi (skill kịch bản cắt 24.000 ký tự)" value={s.sys} min={0} max={60000} step={500} unit="token" onChange={(v) => set({ sys: v })} />

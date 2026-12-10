@@ -37,7 +37,7 @@ function Card({ item, onView, onOpen }: { item: LibItem; onView: () => void; onO
         ) : (
           <div className="shimmer h-full w-full" />
         )}
-        <div className="absolute right-2 top-2 flex gap-1.5 opacity-0 transition group-hover:opacity-100 focus-within:opacity-100">
+        <div className="absolute right-2 top-2 flex gap-1.5 opacity-0 transition group-hover:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100">
           {item.kind === "image" && <button onClick={onView} aria-label="Xem ảnh" title="Xem ảnh" className={btn}><Eye size={15} /></button>}
           <button onClick={dl} disabled={!url} aria-label="Tải xuống" title="Tải xuống" className={btn}><Download size={15} /></button>
           <button onClick={onOpen} aria-label="Mở ở dự án" title="Mở ở dự án" className={btn}><ExternalLink size={15} /></button>
@@ -76,12 +76,12 @@ export default function Library() {
           <h1 className="text-[24px] font-semibold sm:text-[30px] tracking-[-0.02em]">Thư viện tài nguyên</h1>
           <p className="mt-1 text-[13.5px] text-muted">Ảnh tài sản và giọng của mọi dự án. {items.length} mục.</p>
         </div>
-        <div className="flex items-center gap-3">
-          <select value={proj} onChange={(e) => setProj(e.target.value)} className="h-10 rounded-xl border border-line bg-surface px-3 text-[13.5px] outline-none focus:border-accent/60" aria-label="Lọc theo dự án">
+        <div className="flex w-full flex-wrap items-center gap-3 sm:w-auto sm:flex-nowrap">
+          <select value={proj} onChange={(e) => setProj(e.target.value)} className="h-10 min-w-0 max-w-full flex-1 rounded-xl border border-line bg-surface px-3 text-[13.5px] outline-none focus:border-accent/60 sm:flex-none" aria-label="Lọc theo dự án">
             <option value="all">Mọi dự án</option>
             {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
-          <label className="flex h-10 w-[240px] items-center gap-2 rounded-xl border border-line bg-surface px-3 text-subtle focus-within:border-accent/60">
+          <label className="flex h-10 w-full items-center sm:w-[240px] gap-2 rounded-xl border border-line bg-surface px-3 text-subtle focus-within:border-accent/60">
             <Search size={15} />
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Tìm tên tài sản…" className="w-full bg-transparent text-[14px] text-fg outline-none placeholder:text-subtle" />
           </label>
