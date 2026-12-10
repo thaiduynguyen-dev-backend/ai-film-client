@@ -20,6 +20,15 @@ jobs:
           node-version: "24"
           cache: "npm"
 
+      # Cache cache build của Next.js (.next/cache): build lần sau chỉ biên dịch lại phần đổi
+      - name: Cache Next.js build
+        uses: actions/cache@v4
+        with:
+          path: .next/cache
+          key: nextjs-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-${{ hashFiles('src/**', 'next.config.ts') }}
+          restore-keys: |
+            nextjs-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-
+
       - name: Install & Build
         env:
           NEXT_PUBLIC_FIREBASE_API_KEY: ${{ vars.NEXT_PUBLIC_FIREBASE_API_KEY }}
@@ -89,14 +98,31 @@ jobs:
             tar -xzf release.tar.gz
             rm -f release.tar.gz
 
-            # Biến runtime của Next.js (NEXT_PUBLIC_* đã nhúng lúc build)
-            cat << 'EOF' > .env.local
+            # Tạo file .env theo môi trường (giống phía server). NEXT_PUBLIC_* đã nhúng vào mã lúc build,
+            # ghi lại ở đây chỉ để nhìn và đối chiếu khi cần.
+            cat << 'EOF' > .env
             PORT=${{ secrets.PORT }}
             BACKEND_URL=${{ secrets.BACKEND_URL }}
+            NEXT_PUBLIC_AUTH_MODE=${{ vars.NEXT_PUBLIC_AUTH_MODE || 'mock' }}
+            NEXT_PUBLIC_FIREBASE_API_KEY=${{ vars.NEXT_PUBLIC_FIREBASE_API_KEY }}
+            NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN=${{ vars.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN }}
+            NEXT_PUBLIC_FIREBASE_PROJECT_ID=${{ vars.NEXT_PUBLIC_FIREBASE_PROJECT_ID }}
+            NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET=${{ vars.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET }}
+            NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID=${{ vars.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID }}
+            NEXT_PUBLIC_FIREBASE_APP_ID=${{ vars.NEXT_PUBLIC_FIREBASE_APP_ID }}
             EOF
-            chmod 600 .env.local
+            chmod 600 .env
+            # .env.local (bản cũ) được Next ưu tiên hơn .env, xóa đi để không đè lên giá trị mới
+            rm -f .env.local
 
-            npm ci --no-progress
+            # Chỉ cài lại khi package-lock.json đổi (lần deploy thường không cần)
+            HASH=$(sha256sum package-lock.json | cut -d' ' -f1)
+            if [ -d node_modules ] && [ "$(cat .deps-hash 2>/dev/null)" = "$HASH" ]; then
+              echo "package-lock.json không đổi, bỏ qua npm ci"
+            else
+              npm ci --no-progress
+              echo "$HASH" > .deps-hash
+            fi
 
             # Next.js lấy cổng từ biến PORT (secret PORT, bạn tự đặt trong environment)
             test -n '${{ secrets.PORT }}' || { echo 'Thiếu secret PORT của client'; exit 1; }

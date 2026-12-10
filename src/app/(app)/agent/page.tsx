@@ -41,7 +41,7 @@ function AgentInner() {
 
   useEffect(() => {
     let alive = true;
-    fetch("/api/agent/status").then((r) => (r.ok ? r.json() : null)).then((s) => { if (alive && s) { setStatus(s); setWriter(s.writer); setReviewer(s.reviewer); } }).catch(() => undefined);
+    fetch("/api/agent/status").then((r) => (r.ok ? r.json() : null)).then((s) => { if (alive && s && Array.isArray(s.models)) { setStatus(s); setWriter(s.writer); setReviewer(s.reviewer); } }).catch(() => undefined);
     return () => { alive = false; };
   }, []);
 
