@@ -70,10 +70,10 @@ export default function Library() {
   const open = (i: LibItem) => { markOpened(i.projectId); select(i.projectId, i.episode); router.push("/prepare/assets"); };
 
   return (
-    <div className="mx-auto w-full max-w-[1320px] px-10 pb-16 pt-12">
+    <div className="mx-auto w-full max-w-[1320px] px-4 pb-16 pt-8 sm:px-8 sm:pt-12 lg:px-10">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-[30px] font-semibold tracking-[-0.02em]">Thư viện tài nguyên</h1>
+          <h1 className="text-[24px] font-semibold sm:text-[30px] tracking-[-0.02em]">Thư viện tài nguyên</h1>
           <p className="mt-1 text-[13.5px] text-muted">Ảnh tài sản và giọng của mọi dự án. {items.length} mục.</p>
         </div>
         <div className="flex items-center gap-3">

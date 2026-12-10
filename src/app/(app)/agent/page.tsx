@@ -1,28 +1,23 @@
 "use client";
 
 import { Suspense, useEffect, useState } from "react";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { ArrowUp, Bot, Check, Copy, FolderPlus, Loader2, ShieldCheck, TriangleAlert, Wand2 } from "lucide-react";
+import { ArrowUp, Bot, Calculator, Check, Copy, FolderPlus, Loader2, ShieldCheck, TriangleAlert, Wand2 } from "lucide-react";
 import NewProjectDialog from "@/components/NewProjectDialog";
 import { useToast } from "@/components/Toast";
 import type { Project } from "@/lib/workspace";
 
-type Status = {
-  mock: boolean;
-  writer: { provider: string; model: string; ready: boolean };
-  reviewer: { provider: string; model: string; ready: boolean };
-  priced: boolean;
-  maxUsd: number;
-  maxRounds: number;
-};
+type AgentModel = { id: string; provider: "anthropic" | "openai"; model: string; priceIn: number; priceOut: number; ready: boolean };
+type Status = { mock: boolean; models: AgentModel[]; writer: string; reviewer: string; maxUsd: number; maxRounds: number };
 type Step = { id: number; role: "writer" | "reviewer" | "reviser"; label: string; provider: string; model: string; status: "running" | "done" | "failed"; text: string; inTok: number; outTok: number; costUsd: number | null; ms: number };
-type Run = { id: string; status: "running" | "done" | "failed"; idea: string; ratio: string; mock: boolean; steps: Step[]; result?: string; error?: string; costUsd: number | null };
+type Run = { id: string; status: "running" | "done" | "failed"; idea: string; ratio: string; mock: boolean; writer: string; reviewer: string; steps: Step[]; result?: string; error?: string; costUsd: number | null };
 
-const ROLE = {
-  writer: { name: "Claude", cls: "bg-[#d97757]/15 text-[#e08a6c]" },
-  reviser: { name: "Claude", cls: "bg-[#d97757]/15 text-[#e08a6c]" },
-  reviewer: { name: "ChatGPT", cls: "bg-[#10a37f]/15 text-[#34c9a3]" },
+const PROVIDER = {
+  anthropic: { name: "Claude", cls: "bg-[#d97757]/15 text-[#e08a6c]" },
+  openai: { name: "OpenAI", cls: "bg-[#10a37f]/15 text-[#34c9a3]" },
 } as const;
+const providerOf = (id: string) => (id.startsWith("openai:") ? "openai" : "anthropic");
 const usd = (n: number) => `$${n.toFixed(n < 1 ? 3 : 2).replace(".", ",")}`;
 const msg = async (res: Response) => {
   const b = await res.json().catch(() => null);
@@ -36,6 +31,8 @@ function AgentInner() {
   const [idea, setIdea] = useState(params.get("idea") ?? "");
   const [ratio, setRatio] = useState<Project["ratio"]>(params.get("ratio") === "16:9" ? "16:9" : "9:16");
   const [episodes, setEpisodes] = useState(1);
+  const [writer, setWriter] = useState("");
+  const [reviewer, setReviewer] = useState("");
   const [status, setStatus] = useState<Status | null>(null);
   const [run, setRun] = useState<Run | null>(null);
   const [starting, setStarting] = useState(false);
@@ -44,7 +41,7 @@ function AgentInner() {
 
   useEffect(() => {
     let alive = true;
-    fetch("/api/agent/status").then((r) => (r.ok ? r.json() : null)).then((s) => { if (alive && s) setStatus(s); }).catch(() => undefined);
+    fetch("/api/agent/status").then((r) => (r.ok ? r.json() : null)).then((s) => { if (alive && s) { setStatus(s); setWriter(s.writer); setReviewer(s.reviewer); } }).catch(() => undefined);
     return () => { alive = false; };
   }, []);
 
@@ -71,7 +68,7 @@ function AgentInner() {
     setStarting(true);
     setRun(null);
     try {
-      const res = await fetch("/api/agent/runs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ idea, ratio, episodes }) });
+      const res = await fetch("/api/agent/runs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ idea, ratio, episodes, writer, reviewer }) });
       if (!res.ok) throw new Error(await msg(res));
       const r = (await res.json()) as Run;
       setRun(r);
@@ -90,24 +87,42 @@ function AgentInner() {
   const running = run?.status === "running";
 
   return (
-    <div className="mx-auto w-full max-w-[980px] px-8 pb-16 pt-14">
-      <div className="flex items-center gap-3">
-        <span className="grid h-11 w-11 place-items-center rounded-2xl bg-accent/12 text-accent"><Bot size={22} /></span>
+    <div className="mx-auto w-full max-w-[980px] px-4 pb-16 pt-8 sm:px-8 sm:pt-14">
+      <div className="flex flex-wrap items-center gap-3">
+        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-accent/12 text-accent"><Bot size={22} /></span>
         <div>
-          <h1 className="text-[28px] font-semibold tracking-[-0.02em]">Agent viết kịch bản</h1>
-          <p className="text-[13.5px] text-muted">Claude viết, ChatGPT review chéo, Claude sửa theo review.</p>
+          <h1 className="text-grad text-[24px] font-semibold tracking-[-0.02em] sm:text-[30px]">Agent viết kịch bản</h1>
+          <p className="text-[13.5px] text-muted">Một model viết, một model review chéo, rồi sửa theo review. Chọn Claude hoặc OpenAI cho từng vai.</p>
         </div>
+        <Link href="/agent/cost" className="inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg sm:ml-auto border border-line-strong bg-surface px-3 text-[13px] font-medium transition hover:bg-surface-2"><Calculator size={14} /> Chi phí và hạn mức</Link>
       </div>
 
-      {status && (
-        <div className={`mt-5 flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-xl border px-4 py-3 text-[12.5px] ${status.mock ? "border-warn/30 bg-warn/5" : "border-ok/25 bg-ok/5"}`}>
-          {status.mock ? <TriangleAlert size={15} className="text-warn" /> : <ShieldCheck size={15} className="text-ok" />}
-          <b className="font-semibold">{status.mock ? "Chế độ mô phỏng: không gọi model, không tốn tiền." : "Chế độ thật: tốn tiền theo token."}</b>
-          <span className="text-muted">Viết: {status.writer.model}{status.writer.ready ? "" : " (thiếu ANTHROPIC_API_KEY)"}</span>
-          <span className="text-muted">Review: {status.reviewer.model}{status.reviewer.ready ? "" : " (thiếu OPENAI_API_KEY hoặc model)"}</span>
-          <span className="text-muted">Tối đa {status.maxRounds} vòng sửa{status.priced ? `, dừng ở ${usd(status.maxUsd)}` : ", chưa nhập giá nên chưa tính tiền"}</span>
-        </div>
-      )}
+      {status && (() => {
+        const w = status.models.find((m) => m.id === writer);
+        const r = status.models.find((m) => m.id === reviewer);
+        const mock = !(w?.ready && r?.ready);
+        const priced = !!w && !!r && (w.priceIn > 0 || w.priceOut > 0 || r.priceIn > 0 || r.priceOut > 0);
+        const miss = [w && !w.ready ? (w.provider === "anthropic" ? "ANTHROPIC_API_KEY" : "OPENAI_API_KEY") : "", r && !r.ready ? (r.provider === "anthropic" ? "ANTHROPIC_API_KEY" : "OPENAI_API_KEY") : ""].filter((x, i, a) => x && a.indexOf(x) === i);
+        const sel = "h-9 min-w-[200px] rounded-lg border border-line-strong bg-surface px-2.5 text-[13px] text-fg";
+        const opt = (m: AgentModel) => <option key={m.id} value={m.id}>{PROVIDER[m.provider].name} · {m.model}{m.ready ? "" : " (thiếu key)"}</option>;
+        return (
+          <div className={`mt-5 rounded-xl border px-4 py-3 text-[12.5px] ${mock ? "border-warn/30 bg-warn/5" : "border-ok/25 bg-ok/5"}`}>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+              {mock ? <TriangleAlert size={15} className="text-warn" /> : <ShieldCheck size={15} className="text-ok" />}
+              <b className="font-semibold">{mock ? "Chế độ mô phỏng: không gọi model, không tốn tiền." : "Chế độ thật: tốn tiền theo token."}</b>
+              <label className="flex items-center gap-2 text-muted">Viết
+                <select value={writer} onChange={(e) => setWriter(e.target.value)} className={sel} aria-label="Model viết">{status.models.map(opt)}</select>
+              </label>
+              <label className="flex items-center gap-2 text-muted">Review
+                <select value={reviewer} onChange={(e) => setReviewer(e.target.value)} className={sel} aria-label="Model review">{status.models.map(opt)}</select>
+              </label>
+            </div>
+            <p className="mt-2 text-muted">
+              {miss.length ? `Thiếu ${miss.join(" và ")} trong .env của server. ` : ""}Tối đa {status.maxRounds} vòng sửa{priced ? `, dừng ở ${usd(status.maxUsd)}` : ", chưa có giá nên chưa tính tiền và chưa dừng theo hạn mức (khai giá trong AGENT_MODELS)"}.
+            </p>
+          </div>
+        );
+      })()}
 
       <div className="mt-5 rounded-[22px] border border-line-strong bg-surface p-5 transition focus-within:border-accent/60">
         <textarea
@@ -133,7 +148,7 @@ function AgentInner() {
           </div>
           <div className="flex items-center gap-3">
             <span className="hidden text-[12px] text-subtle sm:block">Ctrl + Enter để chạy</span>
-            <button onClick={() => void go()} disabled={!idea.trim() || starting || running} className="inline-flex h-11 items-center gap-2 rounded-full bg-accent px-5 text-[14px] font-semibold text-accent-ink shadow-[0_10px_24px_-8px_var(--accent)] transition hover:brightness-110 active:scale-[0.98] disabled:opacity-40">
+            <button onClick={() => void go()} disabled={!idea.trim() || starting || running} className="inline-flex h-11 items-center gap-2 rounded-full bg-[image:var(--grad)] px-5 text-[14px] font-semibold text-accent-ink shadow-[0_10px_28px_-8px_var(--accent)] transition hover:brightness-110 active:scale-[0.98] disabled:opacity-40">
               {running || starting ? <Loader2 size={17} className="animate-spin" /> : <ArrowUp size={18} strokeWidth={2.4} />} {running ? "Đang chạy…" : "Chạy agent"}
             </button>
           </div>
@@ -150,7 +165,7 @@ function AgentInner() {
             {run.steps.map((s) => (
               <li key={s.id} className="rounded-2xl border border-line bg-surface p-4">
                 <div className="flex flex-wrap items-center gap-2.5 text-[13px]">
-                  <span className={`rounded-md px-2 py-0.5 text-[11.5px] font-semibold ${ROLE[s.role].cls}`}>{ROLE[s.role].name}</span>
+                  <span className={`rounded-md px-2 py-0.5 text-[11.5px] font-semibold ${PROVIDER[providerOf(s.role === "reviewer" ? run.reviewer : run.writer)].cls}`}>{PROVIDER[providerOf(s.role === "reviewer" ? run.reviewer : run.writer)].name}</span>
                   <b className="font-semibold">{s.label}</b>
                   <span className="font-mono text-[11.5px] text-subtle">{s.model}</span>
                   <span className="ml-auto flex items-center gap-3 text-[12px] text-muted">

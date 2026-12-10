@@ -30,12 +30,12 @@ export default function Projects() {
   const shown = sorted.filter((p) => !q || norm(p.name).includes(norm(q)));
 
   return (
-    <div className="mx-auto w-full max-w-[1280px] px-10 pb-16 pt-12">
+    <div className="mx-auto w-full max-w-[1280px] px-4 pb-16 pt-8 sm:px-8 sm:pt-12 lg:px-10">
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <h1 className="text-[30px] font-semibold tracking-[-0.02em]">Dự án</h1>
-        <div className="flex items-center gap-3">
+        <h1 className="text-grad text-[26px] font-semibold sm:text-[32px] tracking-[-0.02em]">Dự án</h1>
+        <div className="flex w-full flex-wrap items-center gap-3 sm:w-auto">
           <Link href="/portfolio" className="flex h-10 items-center gap-2 rounded-xl border border-line px-3.5 text-[13.5px] text-muted transition hover:border-line-strong hover:text-fg"><LayoutDashboard size={15} />Tổng quan danh mục</Link>
-          <label className="flex h-10 w-[260px] items-center gap-2 rounded-xl border border-line bg-surface px-3 text-subtle focus-within:border-accent/60">
+          <label className="flex h-10 min-w-0 flex-1 sm:w-[260px] sm:flex-none items-center gap-2 rounded-xl border border-line bg-surface px-3 text-subtle focus-within:border-accent/60">
             <Search size={15} />
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Tìm dự án…" className="w-full bg-transparent text-[14px] text-fg outline-none placeholder:text-subtle" />
           </label>

@@ -4,10 +4,11 @@ import { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowUp, ChevronRight } from "lucide-react";
+import { ArrowUp, Bot, ChevronRight, FileSpreadsheet, Images } from "lucide-react";
 import { NewProjectCard, ProjectCard } from "@/components/ProjectCard";
 import NewProjectDialog from "@/components/NewProjectDialog";
 import EditProjectDialog from "@/components/EditProjectDialog";
+import { useMe } from "@/lib/me";
 import { markOpened, useOpened, useSortedProjects } from "@/lib/recent";
 import { useWorkspace, type Project } from "@/lib/workspace";
 
@@ -19,6 +20,7 @@ const firstLine = (t: string) => t.trim().split(/\r?\n/)[0].slice(0, 40).trim();
 export default function HomePage() {
   const router = useRouter();
   const { projects, select } = useWorkspace();
+  const me = useMe();
   const opened = useOpened();
   const sorted = useSortedProjects(projects);
   const [idea, setIdea] = useState("");
@@ -44,20 +46,25 @@ export default function HomePage() {
       {/* nền chấm mờ ở góc phải, như Toonflow */}
       <div aria-hidden className="pointer-events-none absolute right-0 top-0 h-[620px] w-[60%] opacity-60 [mask-image:radial-gradient(closest-side,black,transparent)]" style={{ backgroundImage: "radial-gradient(var(--line-strong) 1.3px, transparent 1.3px)", backgroundSize: "16px 16px" }} />
 
-      <div className="relative mx-auto w-full max-w-[1120px] px-10 pb-16 pt-24">
-        <div className="flex items-center gap-4">
-          <Image src="/icon.svg" alt="" width={46} height={46} unoptimized priority />
-          <h1 className="text-[40px] font-semibold tracking-[-0.02em]">Hôm nay làm gì?</h1>
+      {/* ánh sáng xanh mờ phía trên cho đỡ phẳng */}
+      <div aria-hidden className="pointer-events-none absolute left-1/2 top-[-160px] h-[460px] w-[900px] -translate-x-1/2 rounded-full opacity-[0.22] blur-[110px]" style={{ background: "radial-gradient(closest-side, var(--accent), transparent)" }} />
+      <div className="relative mx-auto w-full max-w-[1120px] px-4 pb-16 pt-8 sm:px-8 sm:pt-16 lg:px-10 lg:pt-20">
+        <div className="rise flex items-center gap-3 sm:gap-4">
+          <Image src="/icon.svg" alt="" width={46} height={46} unoptimized priority className="float" />
+          <div>
+            <h1 className="text-shimmer text-[26px] font-semibold sm:text-[38px] leading-tight tracking-[-0.02em]">{me ? `Chào ${(me.name ?? me.email).split(" ").slice(-1)[0]}, hôm nay làm gì?` : "Hôm nay làm gì?"}</h1>
+            <p className="mt-0.5 text-[14px] text-muted">Gõ một ý tưởng để agent viết kịch bản, hoặc mở dự án đang làm dở.</p>
+          </div>
         </div>
 
-        <div className="mt-8 rounded-[26px] border border-line-strong bg-surface p-5 shadow-[0_20px_50px_-30px_rgb(0_0_0/0.6)] transition focus-within:border-accent/60">
+        <div style={{ "--d": ".12s" } as React.CSSProperties} className="rise glow-box mt-8 rounded-[22px] border border-line-strong bg-surface p-4 sm:rounded-[26px] sm:p-5 shadow-[0_30px_80px_-40px_var(--accent)] transition focus-within:border-accent/70 focus-within:shadow-[0_30px_90px_-34px_var(--accent)]">
           <textarea
             value={idea}
             onChange={(e) => setIdea(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); start(); } }}
             placeholder="Biến một ý tưởng truyện thành một đoạn phim ngắn…"
             rows={4}
-            className="block w-full resize-none bg-transparent px-1 text-[17px] leading-relaxed outline-none placeholder:text-subtle"
+            className="block w-full resize-none bg-transparent px-1 text-[16px] leading-relaxed sm:text-[17px] outline-none placeholder:text-subtle"
           />
           <div className="mt-3 flex items-center justify-between gap-3">
             <div className="flex items-center gap-1 rounded-full bg-surface-2 p-1" role="group" aria-label="Tỉ lệ khung hình">
@@ -67,14 +74,34 @@ export default function HomePage() {
             </div>
             <div className="flex items-center gap-3">
               <span className="hidden text-[12px] text-subtle sm:block">Ctrl + Enter để tiếp tục</span>
-              <button onClick={start} disabled={!idea.trim()} aria-label="Gửi ý tưởng cho agent" title="Gửi ý tưởng cho agent viết kịch bản" className="flex h-11 w-11 items-center justify-center rounded-full bg-accent text-accent-ink shadow-[0_10px_24px_-8px_var(--accent)] transition hover:brightness-110 active:scale-95 disabled:opacity-40">
+              <button onClick={start} disabled={!idea.trim()} aria-label="Gửi ý tưởng cho agent" title="Gửi ý tưởng cho agent viết kịch bản" className="flex h-11 w-11 items-center justify-center rounded-full bg-[image:var(--grad)] text-accent-ink shadow-[0_10px_28px_-8px_var(--accent)] transition hover:brightness-110 active:scale-95 disabled:opacity-40 pulse-ring">
                 <ArrowUp size={21} strokeWidth={2.4} />
               </button>
             </div>
           </div>
         </div>
 
-        <section className="mt-14">
+        <div style={{ "--d": ".24s" } as React.CSSProperties} className="rise mt-4 flex flex-wrap items-center gap-2">
+          <span className="mr-1 text-[12.5px] text-subtle">Thử:</span>
+          {["Cô bé bán bánh trả lại chiếc ví cho ông lão", "Cô giúp việc phát hiện bí mật của gia tộc", "Người thừa kế bị coi thường trở về"].map((t) => (
+            <button key={t} onClick={() => setIdea(t)} className="rounded-full border border-line bg-surface-2/60 px-3.5 py-1.5 text-[12.5px] text-muted transition hover:border-accent/50 hover:text-fg">{t}</button>
+          ))}
+        </div>
+
+        <div className="mt-8 grid grid-cols-1 gap-3 sm:grid-cols-3">
+          {[
+            { href: "/agent", icon: Bot, title: "Agent viết kịch bản", desc: "Claude và OpenAI viết, review chéo" },
+            { href: "/projects", icon: FileSpreadsheet, title: "Nhập kịch bản xlsx", desc: "Mở dự án rồi nhập ở bước Kịch bản" },
+            { href: "/library", icon: Images, title: "Thư viện tài nguyên", desc: "Ảnh và giọng của mọi dự án" },
+          ].map((c, i) => (
+            <Link key={c.href} href={c.href} style={{ "--d": `${0.34 + i * 0.1}s` } as React.CSSProperties} className="rise lift group flex items-center gap-3.5 rounded-2xl border border-line bg-surface p-4 transition hover:border-accent/50 hover:bg-surface-2">
+              <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-accent/12 text-accent transition group-hover:bg-accent/20"><c.icon size={21} /></span>
+              <span className="min-w-0"><span className="block text-[14.5px] font-semibold">{c.title}</span><span className="block truncate text-[12.5px] text-muted">{c.desc}</span></span>
+            </Link>
+          ))}
+        </div>
+
+        <section style={{ "--d": ".7s" } as React.CSSProperties} className="rise mt-12">
           <div className="mb-4 flex items-center justify-between">
             <h2 className="text-[20px] font-semibold">Dự án</h2>
             <Link href="/projects" className="flex items-center gap-0.5 rounded-lg bg-accent/10 px-3 py-1.5 text-[13.5px] font-medium text-accent transition hover:bg-accent/20">Xem thêm <ChevronRight size={15} /></Link>

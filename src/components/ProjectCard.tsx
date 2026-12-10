@@ -12,7 +12,7 @@ export function ProjectCard({ project, opened, onOpen, onEdit }: { project: Proj
   const [broken, setBroken] = useState<string | null>(null); // url đã tải lỗi thì dùng chữ cái dự phòng
   return (
     <div className="group relative">
-      <button onClick={onOpen} className="block w-full overflow-hidden rounded-2xl border border-line bg-surface text-left transition hover:-translate-y-0.5 hover:border-line-strong hover:shadow-[0_18px_36px_-22px_rgb(0_0_0/0.6)]">
+      <button onClick={onOpen} className="block w-full overflow-hidden rounded-2xl border border-line bg-surface text-left transition duration-300 hover:-translate-y-1 hover:border-accent/50 hover:shadow-[0_24px_50px_-22px_var(--accent)]">
         <div className="relative aspect-[4/3] w-full overflow-hidden bg-surface-3">
           {url && broken !== url ? (
             // eslint-disable-next-line @next/next/no-img-element
@@ -40,8 +40,8 @@ export function ProjectCard({ project, opened, onOpen, onEdit }: { project: Proj
 
 export function NewProjectCard({ onClick }: { onClick: () => void }) {
   return (
-    <button onClick={onClick} className="flex aspect-auto min-h-[250px] flex-col items-center justify-center gap-3 rounded-2xl border border-line bg-surface text-center transition hover:-translate-y-0.5 hover:border-accent/50">
-      <span className="flex h-14 w-14 items-center justify-center rounded-full bg-accent text-accent-ink shadow-[0_10px_24px_-8px_var(--accent)]"><Plus size={28} /></span>
+    <button onClick={onClick} className="group flex aspect-auto min-h-[250px] flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-line-strong bg-[linear-gradient(160deg,color-mix(in_srgb,var(--accent)_10%,var(--surface)),var(--surface))] text-center transition duration-300 hover:-translate-y-1 hover:border-accent/60 hover:shadow-[0_24px_50px_-26px_var(--accent)]">
+      <span className="flex h-14 w-14 items-center justify-center rounded-full bg-[image:var(--grad)] text-accent-ink shadow-[0_12px_28px_-8px_var(--accent)] transition group-hover:scale-110"><Plus size={28} /></span>
       <div>
         <div className="text-[16px] font-semibold">Tạo dự án mới</div>
         <div className="mt-1 text-[13px] text-muted">hoặc mở dự án đã có</div>

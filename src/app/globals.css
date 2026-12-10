@@ -20,6 +20,8 @@
   --warn: #b7791f;
   --err: #e5484d;
   --glow: rgb(47 124 246 / 0.16);
+  --grad: linear-gradient(135deg, #3b8cff, #1ea7fd 60%, #22c1e6);
+  --page-bg: var(--bg);
   --shadow:
     0 1px 2px rgb(0 0 0 / 0.04),
     0 12px 28px -18px rgb(20 30 60 / 0.25);
@@ -27,23 +29,30 @@
 
 [data-theme="dark"] {
   color-scheme: dark;
-  --bg: #141414;
-  --surface: #1d1e1f;
-  --surface-2: #232425;
-  --surface-3: #2c2d2f;
-  --line: rgb(255 255 255 / 0.08);
-  --line-strong: rgb(255 255 255 / 0.15);
-  --fg: #e5eaf3;
-  --muted: #a3a6ad;
-  --subtle: #6f7279;
-  --accent: #2f8cff;
-  --accent-2: #66b1ff;
+  --bg: #0a0d14;
+  --surface: #10151f;
+  --surface-2: #161c29;
+  --surface-3: #1e2636;
+  --line: rgb(150 175 215 / 0.11);
+  --line-strong: rgb(150 175 215 / 0.22);
+  --fg: #eef1fb;
+  --muted: #a4adc0;
+  --subtle: #6d7789;
+  --accent: #4f8cff;
+  --accent-2: #8ab4ff;
   --accent-ink: #ffffff;
-  --ok: #67c23a;
-  --warn: #e6a23c;
-  --err: #f56c6c;
-  --glow: rgb(47 140 255 / 0.18);
-  --shadow: 0 1px 0 rgb(255 255 255 / 0.03) inset, 0 12px 30px -16px rgb(0 0 0 / 0.7);
+  --ok: #4ade80;
+  --warn: #fbbf24;
+  --err: #f87171;
+  --glow: rgb(79 140 255 / 0.22);
+  --grad: linear-gradient(135deg, #3b8cff, #1ea7fd 55%, #22d3ee);
+  /* nền có chiều sâu: các quầng sáng xanh dương và xanh ngọc mờ trên nền xanh đen */
+  --page-bg:
+    radial-gradient(900px 620px at 8% -8%, rgb(79 140 255 / 0.20), transparent 62%),
+    radial-gradient(820px 620px at 98% 2%, rgb(34 211 238 / 0.11), transparent 58%),
+    radial-gradient(760px 520px at 58% 112%, rgb(30 167 253 / 0.09), transparent 62%),
+    var(--bg);
+  --shadow: 0 1px 0 rgb(255 255 255 / 0.04) inset, 0 14px 34px -16px rgb(0 0 0 / 0.75);
 }
 
 @theme inline {
@@ -74,7 +83,7 @@ html {
 }
 
 body {
-  background: var(--bg);
+  background: var(--page-bg);
   background-attachment: fixed;
   color: var(--fg);
   font-family: var(--font-geist-sans), system-ui, sans-serif;
@@ -82,6 +91,14 @@ body {
   line-height: 1.5;
   letter-spacing: -0.006em;
   -webkit-font-smoothing: antialiased;
+}
+
+/* chữ tiêu đề chuyển màu */
+.text-grad {
+  background: var(--grad);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
 }
 
 * {
@@ -315,3 +332,94 @@ html[data-sb="collapsed"] .sb-chevron { transform: rotate(180deg); }
 .sb-toggle { transition: transform 0.2s var(--ease-out), box-shadow 0.2s, border-color 0.2s, color 0.2s; }
 .sb-toggle:hover { transform: scale(1.12); border-color: var(--accent); color: var(--accent); box-shadow: 0 6px 16px -6px var(--accent); }
 .sb-toggle:active { transform: scale(0.94); }
+
+/* ---------- Nền động (Aurora) ---------- */
+.aurora { opacity: 0; }
+[data-theme="dark"] .aurora { opacity: 1; }
+.aurora-blob {
+  position: absolute;
+  width: 55vmax;
+  height: 55vmax;
+  filter: blur(20px);
+  border-radius: 9999px;
+  will-change: transform;
+}
+.aurora-a {
+  left: -18vmax; top: -22vmax;
+  background: radial-gradient(closest-side, rgb(59 140 255 / 0.55), transparent 68%);
+  animation: aurora-a 14s ease-in-out infinite alternate;
+}
+.aurora-b {
+  right: -20vmax; top: -10vmax;
+  background: radial-gradient(closest-side, rgb(34 211 238 / 0.42), transparent 68%);
+  animation: aurora-b 17s ease-in-out infinite alternate;
+}
+.aurora-c {
+  left: 28vw; bottom: -34vmax;
+  background: radial-gradient(closest-side, rgb(30 167 253 / 0.40), transparent 68%);
+  animation: aurora-c 20s ease-in-out infinite alternate;
+}
+.aurora-grid {
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(rgb(150 175 215 / 0.45) 1px, transparent 1.6px);
+  background-size: 26px 26px;
+  mask-image: radial-gradient(ellipse 70% 60% at 50% 20%, black, transparent 75%);
+  opacity: 0.8;
+  animation: aurora-grid 14s linear infinite;
+}
+@keyframes aurora-a {
+  from { transform: translate3d(0, 0, 0) scale(1); }
+  to   { transform: translate3d(45vw, 30vh, 0) scale(1.25); }
+}
+@keyframes aurora-b {
+  from { transform: translate3d(0, 0, 0) scale(1.1); }
+  to   { transform: translate3d(-45vw, 35vh, 0) scale(0.9); }
+}
+@keyframes aurora-c {
+  from { transform: translate3d(0, 0, 0) scale(0.95); }
+  to   { transform: translate3d(-40vw, -30vh, 0) scale(1.25); }
+}
+@keyframes aurora-grid {
+  from { background-position: 0 0; }
+  to   { background-position: 26px 52px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .aurora-blob, .aurora-grid { animation: none; }
+}
+
+/* ===== Hoạt ảnh trang chủ ===== */
+@keyframes rise { from { opacity: 0; transform: translate3d(0, 22px, 0); } to { opacity: 1; transform: none; } }
+.rise { animation: rise .7s cubic-bezier(.2,.7,.2,1) both; animation-delay: var(--d, 0s); }
+
+@keyframes shimmer { to { background-position: 200% center; } }
+.text-shimmer {
+  background: linear-gradient(100deg, #3b8cff 0%, #22d3ee 25%, #e8f4ff 50%, #22d3ee 75%, #3b8cff 100%);
+  background-size: 200% auto;
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  animation: shimmer 5s linear infinite;
+}
+
+@keyframes float { 0%,100% { transform: translateY(0) rotate(0deg); } 50% { transform: translateY(-8px) rotate(3deg); } }
+.float { animation: float 5s ease-in-out infinite; }
+
+@property --ang { syntax: "<angle>"; initial-value: 0deg; inherits: false; }
+@keyframes spin-ang { to { --ang: 360deg; } }
+.glow-box { position: relative; }
+.glow-box::before {
+  content: ""; position: absolute; inset: -1.5px; border-radius: inherit; padding: 1.5px; z-index: 0; pointer-events: none;
+  background: conic-gradient(from var(--ang), transparent 0 55%, #3b8cff, #22d3ee, transparent 90%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  animation: spin-ang 6s linear infinite; opacity: .9;
+}
+
+@keyframes pulse-ring { 0% { box-shadow: 0 0 0 0 rgb(47 140 255 / .5); } 100% { box-shadow: 0 0 0 16px rgb(47 140 255 / 0); } }
+.pulse-ring:not(:disabled) { animation: pulse-ring 2s ease-out infinite; }
+
+.lift { transition: transform .25s cubic-bezier(.2,.7,.2,1), border-color .2s, background-color .2s, box-shadow .25s; }
+.lift:hover { transform: translateY(-4px); box-shadow: 0 18px 40px -22px var(--accent); }
+
+@media (prefers-reduced-motion: reduce) {
+  .rise, .text-shimmer, .float, .glow-box::before, .pulse-ring { animation: none; }
+}

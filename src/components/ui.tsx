@@ -39,7 +39,7 @@ type BtnProps = {
 export function Btn({ variant = "secondary", size = "md", icon: Icon, children, className = "", ...rest }: BtnProps) {
   const v = {
     primary:
-      "btn-shine text-accent-ink bg-[linear-gradient(135deg,var(--accent-2),var(--accent))] shadow-[inset_0_1px_0_rgb(255_255_255/0.4),0_10px_22px_-10px_var(--accent)] hover:brightness-110 hover:shadow-[inset_0_1px_0_rgb(255_255_255/0.4),0_14px_28px_-10px_var(--accent)] border-transparent",
+      "btn-shine text-accent-ink bg-[image:var(--grad)] shadow-[inset_0_1px_0_rgb(255_255_255/0.4),0_10px_24px_-10px_var(--accent)] hover:brightness-110 hover:shadow-[inset_0_1px_0_rgb(255_255_255/0.4),0_16px_32px_-10px_var(--accent)] border-transparent",
     secondary: "bg-surface text-fg border-line-strong shadow-[0_1px_2px_rgb(52_34_14/0.06)] hover:bg-surface-2 hover:border-accent/40",
     ghost: "bg-transparent text-muted border-transparent hover:bg-surface-3 hover:text-fg",
     danger: "bg-err/10 text-err border-err/30 hover:bg-err/20",

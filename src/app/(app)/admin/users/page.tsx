@@ -77,11 +77,11 @@ export default function UsersPage() {
 
       <Card title="Thêm người dùng" desc="Có thể để trống mật khẩu: người đó đăng nhập bằng Google, hoặc admin đặt lại mật khẩu sau.">
         <form onSubmit={add} className="flex flex-wrap items-start gap-2.5 px-5 pb-5">
-          <input className={`${input} w-[260px]`} type="email" placeholder="email@aficaglobal.com" value={nu.email} onChange={(e) => setNu({ ...nu, email: e.target.value })} required />
-          <input className={`${input} w-[180px]`} placeholder="Tên (tùy chọn)" value={nu.name} onChange={(e) => setNu({ ...nu, name: e.target.value })} />
+          <input className={`${input} w-full sm:w-[260px]`} type="email" placeholder="email@aficaglobal.com" value={nu.email} onChange={(e) => setNu({ ...nu, email: e.target.value })} required />
+          <input className={`${input} w-full sm:w-[180px]`} placeholder="Tên (tùy chọn)" value={nu.name} onChange={(e) => setNu({ ...nu, name: e.target.value })} />
           <select className={input} value={nu.role} onChange={(e) => setNu({ ...nu, role: e.target.value as Me["role"] })}>{ROLES.map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}</select>
           <div>
-            <input className={`${input} w-[210px] ${weak ? "border-err" : ""}`} type="password" autoComplete="new-password" placeholder="Mật khẩu (tùy chọn)" value={nu.password} onChange={(e) => setNu({ ...nu, password: e.target.value })} />
+            <input className={`${input} w-full sm:w-[210px] ${weak ? "border-err" : ""}`} type="password" autoComplete="new-password" placeholder="Mật khẩu (tùy chọn)" value={nu.password} onChange={(e) => setNu({ ...nu, password: e.target.value })} />
             {weak && <div className="mt-1 max-w-[260px] text-[11.5px] text-err">{PASSWORD_RULES.filter((r) => !r.test(nu.password)).map((r) => r.label).join(" · ")}</div>}
           </div>
           <Btn type="submit" variant="primary" icon={Plus} disabled={busy === "add" || weak || !nu.email}>Thêm</Btn>
@@ -92,7 +92,7 @@ export default function UsersPage() {
         {error && <div className="mx-5 mb-4 rounded-lg bg-err/10 px-3 py-2 text-[13px] text-err ring-1 ring-err/25">{error}</div>}
         {!list && !error && <div className="flex items-center gap-2 px-5 pb-5 text-sm text-muted"><Loader2 size={15} className="animate-spin" /> Đang tải…</div>}
         {list && (
-          <table className="w-full text-left">
+          <div className="overflow-x-auto"><table className="w-full min-w-[760px] text-left">
             <thead><tr><Th>Email</Th><Th>Vai trò</Th><Th>Trạng thái</Th><Th>Mật khẩu</Th><Th>Đăng nhập gần nhất</Th><Th className="text-right">Thao tác</Th></tr></thead>
             <tbody>
               {list.map((u) => (
@@ -115,7 +115,7 @@ export default function UsersPage() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
         )}
       </Card>
     </Page>

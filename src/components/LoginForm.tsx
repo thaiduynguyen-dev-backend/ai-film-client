@@ -85,7 +85,7 @@ function Preview() {
       {/* thành viên */}
       <div style={{ "--d": "-2.5s" } as React.CSSProperties} className="float absolute -bottom-4 left-3 flex items-center gap-2 rounded-full bg-white py-1.5 pl-1.5 pr-3.5 shadow-xl shadow-blue-950/25">
         <div className="flex -space-x-2">
-          {[["LN", "from-pink-500 to-rose-500"], ["MT", "from-sky-500 to-blue-600"], ["HD", "from-violet-500 to-purple-600"], ["QT", "from-teal-400 to-cyan-500"]].map(([n, g]) => (
+          {[["LN", "from-cyan-500 to-sky-500"], ["MT", "from-sky-500 to-blue-600"], ["HD", "from-indigo-500 to-blue-600"], ["QT", "from-teal-400 to-cyan-500"]].map(([n, g]) => (
             <span key={n} className={`flex h-6 w-6 items-center justify-center rounded-full bg-gradient-to-br ${g} text-[8.5px] font-bold text-white ring-2 ring-white`}>{n}</span>
           ))}
         </div>

@@ -4,18 +4,19 @@ import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Bot, FolderKanban, Home, Images, MoreHorizontal, PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import { Bot, ChevronsUpDown, FolderKanban, Home, Images, PanelLeftClose, PanelLeftOpen, UserRound, Wallet } from "lucide-react";
 import { Avatar } from "./ui";
 import PasswordDialog from "./PasswordDialog";
 import AccountMenuItems from "./AccountMenu";
 import { ROLE_LABEL, useMe } from "@/lib/me";
 
 const KEY = "afs-gsb";
-const ITEMS = [
+export const NAV_ITEMS = [
   { href: "/home", label: "Trang chủ", icon: Home },
   { href: "/projects", label: "Dự án", icon: FolderKanban },
   { href: "/agent", label: "Agent", icon: Bot },
   { href: "/library", label: "Thư viện", icon: Images },
+  { href: "/usage", label: "Chi tiêu", icon: Wallet },
 ];
 
 /** Sidebar của các trang toàn cục (Trang chủ, Dự án): gọn như Toonflow, có nút thu gọn và menu "Thêm" ở chân. */
@@ -43,7 +44,7 @@ export default function GlobalSidebar() {
   const toggle = () => setCollapsed((c) => { try { localStorage.setItem(KEY, c ? "0" : "1"); } catch {} return !c; });
   const item = "flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-[14.5px] transition";
   return (
-    <aside className={`sticky top-0 z-40 hidden h-screen shrink-0 flex-col border-r border-line bg-surface transition-[width] duration-200 lg:flex ${collapsed ? "w-[68px]" : "w-[250px]"}`}>
+    <aside className={`sticky top-0 z-40 hidden h-screen shrink-0 flex-col border-r border-line bg-surface/60 backdrop-blur-xl transition-[width] duration-200 lg:flex ${collapsed ? "w-[68px]" : "w-[250px]"}`}>
       <div className={`flex items-center px-4 pb-3 pt-5 ${collapsed ? "justify-center" : "justify-between"}`}>
         {!collapsed && (
           <div className="flex min-w-0 items-center gap-2.5">
@@ -57,11 +58,11 @@ export default function GlobalSidebar() {
       </div>
 
       <nav className="flex-1 space-y-1 px-3 py-2">
-        {ITEMS.map((i) => {
+        {NAV_ITEMS.map((i) => {
           const active = path === i.href || (i.href === "/projects" && path.startsWith("/projects"));
           return (
-            <Link key={i.href} href={i.href} title={collapsed ? i.label : undefined} className={`${item} ${collapsed ? "justify-center" : ""} ${active ? "bg-surface-3 font-medium text-fg" : "text-muted hover:bg-surface-2 hover:text-fg"}`}>
-              <i.icon size={19} className="shrink-0" />
+            <Link key={i.href} href={i.href} title={collapsed ? i.label : undefined} className={`${item} ${collapsed ? "justify-center" : ""} ${active ? "bg-[linear-gradient(90deg,color-mix(in_srgb,var(--accent)_22%,transparent),color-mix(in_srgb,var(--accent)_4%,transparent))] font-medium text-fg shadow-[inset_2px_0_0_var(--accent)]" : "text-muted hover:bg-surface-2/80 hover:text-fg"}`}>
+              <i.icon size={19} className={`shrink-0 ${active ? "text-accent" : ""}`} />
               {!collapsed && <span className="truncate">{i.label}</span>}
             </Link>
           );
@@ -74,13 +75,22 @@ export default function GlobalSidebar() {
             <AccountMenuItems onClose={() => setMore(false)} onPassword={() => setPw(true)} />
           </div>
         )}
-        <button onClick={() => setMore((m) => !m)} aria-expanded={more} className={`${item} ${collapsed ? "justify-center" : ""} text-muted hover:bg-surface-2 hover:text-fg`}>
-          {me ? <Avatar name={me.name ?? me.email} size={24} /> : <MoreHorizontal size={19} className="shrink-0" />}
+        <button
+          onClick={() => setMore((m) => !m)}
+          aria-expanded={more}
+          aria-haspopup="menu"
+          title={collapsed ? (me ? (me.name ?? me.email) : "Tài khoản và cài đặt") : undefined}
+          className={`flex w-full items-center gap-3 rounded-xl border px-2.5 py-2 transition ${collapsed ? "justify-center" : ""} ${more ? "border-line-strong bg-surface-3" : "border-line bg-surface-2/60 hover:border-line-strong hover:bg-surface-2"}`}
+        >
+          {me ? <Avatar name={me.name ?? me.email} size={30} /> : <span className="grid h-[30px] w-[30px] shrink-0 place-items-center rounded-full bg-surface-3 text-muted"><UserRound size={17} /></span>}
           {!collapsed && (
-            <span className="min-w-0 flex-1 text-left leading-tight">
-              <span className="block truncate text-[13.5px] text-fg">{me ? (me.name ?? me.email) : "Thêm"}</span>
-              {me && <span className="block text-[11.5px] text-subtle">{ROLE_LABEL[me.role]}</span>}
-            </span>
+            <>
+              <span className="min-w-0 flex-1 text-left leading-tight">
+                <span className="block truncate text-[13.5px] font-medium text-fg">{me ? (me.name ?? me.email) : "Tài khoản"}</span>
+                <span className="block truncate text-[11.5px] text-subtle">{me ? ROLE_LABEL[me.role] : "Cài đặt và đăng xuất"}</span>
+              </span>
+              <ChevronsUpDown size={15} className="shrink-0 text-subtle" />
+            </>
           )}
         </button>
       </div>
