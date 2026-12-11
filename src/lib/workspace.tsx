@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
 
 export type Project = {
   id: string;
@@ -43,6 +43,29 @@ const getSnapshot = () => {
 };
 const getServerSnapshot = () => "";
 
+/**
+ * Dự án và tập ĐANG MỞ là của riêng từng tab, không được đồng bộ lên máy chủ. Trước đây nằm chung trong `afs-workspace`
+ * (có đồng bộ, hỏi lại mỗi 15 giây) nên tab, máy hoặc người khác chọn dự án khác là tab này bị kéo theo.
+ * Lưu ở sessionStorage (riêng từng tab), kèm một bản ở localStorage `afs-selection` (không đồng bộ) để tab mới mở lên đúng dự án cuối cùng.
+ */
+const SEL = "afs-selection";
+type Sel = { projectId: string; episode: string };
+const readSel = (): string => {
+  try { return sessionStorage.getItem(SEL) ?? localStorage.getItem(SEL) ?? ""; } catch { return ""; }
+};
+const parseSel = (raw: string): Sel | null => {
+  if (!raw) return null;
+  try { const v = JSON.parse(raw) as Partial<Sel>; return v.projectId ? { projectId: v.projectId, episode: v.episode ?? "T1" } : null; } catch { return null; }
+};
+const writeSel = (s: Sel) => {
+  const raw = JSON.stringify(s);
+  try { sessionStorage.setItem(SEL, raw); } catch {}
+  try { localStorage.setItem(SEL, raw); } catch {}
+  window.dispatchEvent(new Event(EVT));
+};
+const SEP = "\u0001";
+const getCombined = () => `${getSnapshot()}${SEP}${readSel()}`;
+
 function parse(raw: string): Saved {
   if (!raw) return DEFAULT;
   try {
@@ -69,18 +92,28 @@ const clampCount = (n: number) => Math.max(1, Math.min(60, Math.round(n) || 1));
  * Dùng useSyncExternalStore nên render server và client khớp nhau, không bị nháy.
  */
 export function useWorkspace() {
-  const raw = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
+  const combined = useSyncExternalStore(subscribe, getCombined, getServerSnapshot);
+  const [raw, selRaw = ""] = combined.split(SEP);
   const saved = useMemo(() => parse(raw), [raw]);
+  const sel = useMemo(() => parseSel(selRaw), [selRaw]);
   const projects = useMemo(() => merge(saved), [saved]);
-  const project = projects.find((p) => p.id === saved.projectId) ?? projects[0] ?? NO_PROJECT;
-  const episode = project.episodes.includes(saved.episode) ? saved.episode : project.episodes[0];
+  // Chưa từng chọn trên máy này thì lấy dự án ghi trong dữ liệu đồng bộ (bản cũ) làm mặc định
+  const wantId = sel?.projectId ?? saved.projectId;
+  const wantEp = sel ? sel.episode : saved.episode;
+  const project = projects.find((p) => p.id === wantId) ?? projects[0] ?? NO_PROJECT;
+  const episode = project.episodes.includes(wantEp) ? wantEp : project.episodes[0];
   const hasProject = projects.length > 0;
+
+  // Ghim dự án đang mở vào tab này ngay khi vào, để tab khác chọn dự án khác không kéo tab này đi theo
+  useEffect(() => {
+    try { if (project.id && !sessionStorage.getItem(SEL)) sessionStorage.setItem(SEL, JSON.stringify({ projectId: project.id, episode })); } catch {}
+  }, [project.id, episode]);
 
   const select = useCallback((projectId: string, ep?: string) => {
     const cur = parse(getSnapshot());
     const p = merge(cur).find((x) => x.id === projectId);
     if (!p) return;
-    write({ ...cur, projectId, episode: ep && p.episodes.includes(ep) ? ep : p.episodes[0] });
+    writeSel({ projectId, episode: ep && p.episodes.includes(ep) ? ep : p.episodes[0] });
   }, []);
 
   const create = useCallback((input: ProjectInput) => {
@@ -89,7 +122,8 @@ export function useWorkspace() {
     let id = slug(input.name);
     while (all.some((p) => p.id === id)) id += "-2";
     const p: Project = { id, name: input.name.trim(), ratio: input.ratio, episodes: eps(clampCount(input.episodeCount)), note: input.note?.trim() || undefined, logoKey: input.logoKey || undefined };
-    write({ ...cur, custom: [...cur.custom, p], projectId: id, episode: "T1" });
+    write({ ...cur, custom: [...cur.custom, p] });
+    writeSel({ projectId: id, episode: "T1" });
     return p;
   }, []);
 
@@ -117,6 +151,7 @@ export function useWorkspace() {
         if (k && k.startsWith(prefix)) localStorage.removeItem(k);
       }
     } catch {}
+    if (parseSel(readSel())?.projectId === id) writeSel({ projectId: "", episode: "T1" });
     write({
       custom: cur.custom.filter((p) => p.id !== id),
       edits,

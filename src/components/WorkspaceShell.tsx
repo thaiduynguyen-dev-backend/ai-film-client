@@ -3,9 +3,10 @@
 import { Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BookMarked, ChevronDown, ChevronRight, FileText, Film, Folder, FolderOpen, Home, LayoutDashboard, ListTodo, MoreHorizontal, Network, Search, Settings, Wallet, Check } from "lucide-react";
+import { BookMarked, ChevronDown, ChevronRight, FileText, Film, Folder, FolderOpen, Home, LayoutDashboard, ListTodo, MoreHorizontal, Network, Plus, Search, Settings, Wallet, Check } from "lucide-react";
 import AccountMenuItems from "./AccountMenu";
 import PasswordDialog from "./PasswordDialog";
+import NewProjectDialog from "./NewProjectDialog";
 import WorkspaceGate from "./WorkspaceGate";
 import ProjectLogo from "./ProjectLogo";
 import { useMe } from "@/lib/me";
@@ -99,6 +100,7 @@ export default function WorkspaceShell({ children }: { children: ReactNode }) {
   const sorted = useSortedProjects(projects);
   const spent = useProjectSpent();
   const [pw, setPw] = useState(false);
+  const [newProj, setNewProj] = useState(false);
 
   const tabs = [
     { href: "/canvas", label: "Canvas", icon: Network, on: path.startsWith("/canvas") },
@@ -150,6 +152,9 @@ export default function WorkspaceShell({ children }: { children: ReactNode }) {
                     </li>
                   ))}
                 </ul>
+                <button onClick={() => { close(); setNewProj(true); }} className="mt-1 flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[13.5px] font-medium text-accent hover:bg-accent/10">
+                  <span className="grid h-[22px] w-[22px] place-items-center rounded-md bg-accent/15"><Plus size={14} /></span>Thêm dự án mới
+                </button>
                 <div className="px-2.5 pb-1 pt-2.5 text-[11.5px] font-semibold uppercase tracking-wider text-subtle">Tập</div>
                 <div className="flex max-h-[120px] flex-wrap gap-1.5 overflow-y-auto px-2 pb-2">
                   {project.episodes.map((ep) => (
@@ -192,6 +197,7 @@ export default function WorkspaceShell({ children }: { children: ReactNode }) {
         {isDocPath(path) && <DocTree path={path} />}
         <main className="relative min-w-0 flex-1 overflow-y-auto"><Suspense fallback={null}><WorkspaceGate>{children}</WorkspaceGate></Suspense></main>
       </div>
+      <NewProjectDialog open={newProj} onClose={() => setNewProj(false)} onCreated={(p) => { markOpened(p.id); select(p.id); }} />
       {pw && me && <PasswordDialog hasPassword={!!me.hasPassword} onClose={() => setPw(false)} />}
     </div>
   );

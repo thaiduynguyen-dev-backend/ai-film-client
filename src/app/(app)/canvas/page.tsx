@@ -16,7 +16,9 @@ import { CanvasCtx, type CanvasCtxValue } from "@/components/canvas/ctx";
 import { nodeTypes } from "@/components/canvas/nodes";
 import { useToast } from "@/components/Toast";
 import { Btn } from "@/components/ui";
-import { checkAudio, checkImage, saveLastFrameAsset, uploadAssetAudio, uploadAssetImage } from "@/lib/assetImages";
+import { checkAudio, checkImage, generateAssetImage, saveLastFrameAsset, uploadAssetAudio, uploadAssetImage, useAssetUrl } from "@/lib/assetImages";
+import { useImageModel } from "@/lib/imageModels";
+import VariantDialog, { type VariantInput } from "@/components/canvas/VariantDialog";
 import { captureFrame, type FrameAt } from "@/lib/frameCapture";
 import { buildEdges, buildNodes, clipNodeId, customNodeId, DIM, indexNames, viewOfClip, type ClipView } from "@/lib/canvasGraph";
 import { useCanvasState, type CustomKind, type CustomNode } from "@/lib/canvasState";
@@ -149,7 +151,7 @@ function CanvasInner() {
   const { project, episode } = useWorkspace();
   const { versions, saveVersion } = useProject();
   const { setAssetImage, setAssetStatus, setVoiceFile } = useImportedScript();
-  const cs = useCanvasState();
+  const cs0 = useCanvasState();
   const toast = useToast();
   const ask = useConfirm();
   const alertErr = useAlert();
@@ -182,7 +184,10 @@ function CanvasInner() {
   const videoRef = useRef<HTMLInputElement>(null);
   const replaceTarget = useRef("");
   const [vp, setVp] = useState<{ ep: string; v: Viewport } | null>(null);
-  const { screenToFlowPosition, getNode } = useReactFlow();
+  const { screenToFlowPosition, getNode, getNodes, getViewport } = useReactFlow();
+  // Thêm hoặc bớt node thì canvas dựng lại; chốt góc nhìn trước đó để màn hình không tự nhảy về chỗ khác
+  const keepView = useCallback(() => setVp({ ep: episode, v: getViewport() }), [episode, getViewport]);
+  const cs = useMemo(() => ({ ...cs0, addCustom: (n: CustomNode) => { keepView(); cs0.addCustom(n); }, removeCustom: (id: string) => { keepView(); cs0.removeCustom(id); } }), [cs0, keepView]);
 
   // Tên bạn đã đổi chỉ áp dụng trên canvas: tài sản/giọng của kịch bản mang tên mới, tên gốc vẫn giữ để tải ảnh lên đúng chỗ
   const rn = cs.saved.rename;
@@ -401,6 +406,94 @@ function CanvasInner() {
     cs.setDraft(id, `Shot 1, 5 s: ${tags}. Mô tả hành động, góc máy và thoại ở đây (viết tiếng Anh).`);
     setTimeout(() => setOpen(id), 60);
     toast({ title: `Đã tạo ${id} từ ${pickedRefs.length} ảnh`, desc: "Prompt đã có sẵn @Tên của các ảnh. Sửa phần mô tả rồi bấm Tạo clip.", tone: "success" });
+  };
+
+  /** Tạo ảnh khác bằng Seedream từ ảnh của một tài sản hoặc node ảnh (có thể lấy ảnh gốc làm tham chiếu) */
+  const [variant, setVariant] = useState<string | null>(null);
+  const [genNames, setGenNames] = useState<Set<string>>(() => new Set());
+  const [imgModel] = useImageModel();
+  const variantInfo = variant ? names.get(variant) : undefined;
+  const variantKey = variantInfo?.asset?.image?.key;
+  const variantUrl = useAssetUrl(variantKey);
+  /** Ô trống gần `from` nhất để đặt node ảnh mới, không đè lên node nào đang có (ưu tiên bên phải, rồi xuống hàng dưới) */
+  const freeSpotNear = (from: { x: number; y: number }) => {
+    const boxes = getNodes().filter((n) => n.type !== "frame" && n.type !== "lane").map((n) => ({ x: n.position.x, y: n.position.y, w: n.measured?.width ?? DIM.assetW, h: n.measured?.height ?? DIM.assetH }));
+    return freeSpotIn(from, boxes);
+  };
+  const freeSpotIn = (from: { x: number; y: number }, boxes: { x: number; y: number; w: number; h: number }[]) => {
+    const stepX = DIM.assetW + 24, stepY = DIM.assetH + 24;
+    const cand: { x: number; y: number; d: number }[] = [];
+    for (let r = 0; r <= 8; r++) for (let c = -3; c <= 8; c++) if (r > 0 || c > 0) cand.push({ x: from.x + c * stepX, y: from.y + r * stepY, d: r * 2 + Math.abs(c) + (c < 0 ? 1 : 0) });
+    cand.sort((a, b) => a.d - b.d);
+    const hit = (p: { x: number; y: number }) => boxes.some((b) => p.x < b.x + b.w + 12 && p.x + DIM.assetW + 12 > b.x && p.y < b.y + b.h + 12 && p.y + DIM.assetH + 12 > b.y);
+    return cand.find((p) => !hit(p)) ?? { x: from.x + stepX, y: from.y + stepY * 9 };
+  };
+  /** Xếp lại: ngoài đưa tài sản và clip về chỗ gốc, gỡ luôn các node tự thêm đang đè lên node khác (đẩy sang ô trống gần nhất) */
+  const relayout = () => {
+    const sizeOf = (k: string) => (k === "video" ? { w: DIM.clipW, h: DIM.clipH } : { w: DIM.assetW, h: DIM.assetH });
+    const base = buildNodes(ep.clips, assets, voices, { ...cs.saved, pos: {}, custom: [] }, `Tập ${ep.tap ?? ""}`.trim())
+      .filter((n) => n.type !== "frame" && n.type !== "lane")
+      .map((n) => ({ x: n.position.x, y: n.position.y, ...(n.type === "clip" ? { w: DIM.clipW, h: DIM.clipH } : n.type === "voice" ? { w: DIM.assetW, h: DIM.voiceH } : { w: DIM.assetW, h: DIM.assetH }) }));
+    const placed = [...base];
+    const hit = (p: { x: number; y: number }, z: { w: number; h: number }) => placed.some((b) => p.x < b.x + b.w + 8 && p.x + z.w + 8 > b.x && p.y < b.y + b.h + 8 && p.y + z.h + 8 > b.y);
+    let moved = 0;
+    for (const c of cs.saved.custom) {
+      const z = sizeOf(c.kind);
+      let at = { x: c.x, y: c.y };
+      if (hit(at, z)) { at = freeSpotIn(at, placed); cs0.updateCustom(c.id, { x: at.x, y: at.y }); moved++; }
+      placed.push({ ...at, ...z });
+    }
+    cs.resetLayout();
+    setVp(null);
+    setResetN((n) => n + 1);
+    setOpen(null);
+    if (moved) toast({ title: `Đã gỡ đè ${moved} node`, desc: "Các node tự thêm đang nằm chồng lên node khác được dời sang ô trống gần nhất.", tone: "success" });
+  };
+  const submitVariant = async (v: VariantInput) => {
+    const src = variant;
+    const info = src ? names.get(src) : undefined;
+    if (!src || !info) return;
+    if (v.mode === "replace") {
+      // Tạo lại chính node này: ảnh cũ giữ tới khi ảnh mới xong, lỗi thì ảnh cũ còn nguyên
+      const useRef = v.useRef && !!variantKey;
+      setGenNames((s) => new Set(s).add(src));
+      setVariant(null);
+      try {
+        const r = await generateAssetImage(project.id, src, v.prompt, v.ratio, v.model, useRef && variantKey ? [variantKey] : []);
+        const file = { key: r.key, fileName: `${src}-seedream.png` };
+        if (info.custom) cs.updateCustom(info.custom.id, { file });
+        else { setAssetImage(origOf(src), file); }
+        toast({ title: `Đã tạo lại ${src}`, desc: info.custom ? (useRef ? "Dùng ảnh cũ làm tham chiếu, ảnh mới đã thay vào node." : "Tạo từ prompt, ảnh mới đã thay vào node.") : "Ảnh tài sản đã thay, đang ở trạng thái Chờ duyệt: xem rồi duyệt.", tone: "success" });
+      } catch (e) {
+        void alertErr({ title: `Không tạo lại được ${src}`, desc: "BytePlus hoặc máy chủ từ chối. Ảnh cũ còn nguyên, không bị tính phí.", detail: (e as Error).message });
+      } finally {
+        setGenNames((s) => { const n = new Set(s); n.delete(src); return n; });
+      }
+      return;
+    }
+    let i = 1;
+    while (names.has(`Img${i}`)) i++;
+    const name = `Img${i}`;
+    // Node mới hiện ngay (chưa có ảnh, quay hiệu ứng đang tạo); đóng hộp thoại để bạn làm việc khác
+    const all = cs.saved.custom;
+    const id = `i${all.reduce((m, c) => (c.id.startsWith("i") ? Math.max(m, Number(c.id.slice(1)) || 0) : m), 0) + 1}`;
+    const pos = getNode(info.nodeId)?.position ?? { x: 0, y: 0 };
+    const useRef = v.useRef && !!variantKey;
+    const refKey = variantKey;
+    const spot = freeSpotNear(pos);
+    cs.addCustom({ id, kind: "image", name, x: spot.x, y: spot.y, from: `tạo từ ${src}` });
+    setGenNames((s) => new Set(s).add(name));
+    setVariant(null);
+    try {
+      const r = await generateAssetImage(project.id, name, v.prompt, v.ratio, v.model, useRef && refKey ? [refKey] : []);
+      cs.updateCustom(id, { file: { key: r.key, fileName: `${name}-seedream.png` } });
+      toast({ title: `Đã tạo ${name} từ ${src}`, desc: useRef ? `Dùng ${src} làm tham chiếu. Ảnh mới là node ${name} cạnh ảnh gốc.` : `Tạo từ prompt, không dùng tham chiếu. Ảnh mới là node ${name}.`, tone: "success" });
+    } catch (e) {
+      cs.removeCustom(id);
+      void alertErr({ title: "Không tạo được ảnh", desc: "BytePlus hoặc máy chủ từ chối. Không bị tính phí.", detail: (e as Error).message });
+    } finally {
+      setGenNames((s) => { const n = new Set(s); n.delete(name); return n; });
+    }
   };
 
   const pickMany = (at: { x: number; y: number }) => { manyAt.current = at; setMenu(null); manyRef.current?.click(); };
@@ -693,6 +786,8 @@ ${raw}`,
     setText: (id, text) => cs.updateCustom(id, { text }),
     removeCustom: (id) => { cs.removeCustom(id); runs.clear(id); setOpen((o) => (o === id ? null : o)); },
     dropTarget: dropName,
+    variantOf: (n) => setVariant(n),
+    genNames,
   };
   const approved = ep.assets.filter((a) => a.status === "Đã duyệt").length;
   const ready = scriptViews.filter((v) => v.ready).length;
@@ -750,7 +845,7 @@ ${raw}`,
               </button>
             </div>
           </div>
-          <Btn size="sm" icon={LayoutGrid} onClick={() => { cs.resetLayout(); setVp(null); setResetN((n) => n + 1); setOpen(null); }}>Xếp lại</Btn>
+          <Btn size="sm" icon={LayoutGrid} onClick={relayout}>Xếp lại</Btn>
         </div>
       </div>
 
@@ -889,6 +984,7 @@ ${raw}`,
             )}
           </div>
         )}
+        {variant && variantInfo && <VariantDialog key={`va-${variant}`} name={variant} imageUrl={variantUrl ?? undefined} canRef={!!variantKey} ratio={project.ratio} model={imgModel} onSubmit={(v) => void submitVariant(v)} onClose={() => setVariant(null)} />}
         {shoot && <VideoEditor key={`ve-${shoot.clip}`} clip={shoot.clip} url={shoot.url} trim={trims[shoot.clip]} busy={shooting} onShoot={(t) => void shootFrame(shoot.clip, t)} onTrim={(t) => { setTrim(shoot.clip, t); toast({ title: t ? `Đã cắt ${shoot.clip}: giữ ${t[0].toFixed(1)}s đến ${t[1].toFixed(1)}s` : `Đã bỏ cắt ${shoot.clip}`, desc: t ? "Ghép và xuất sẽ dùng đoạn này. Video gốc vẫn còn, cắt lại bất cứ lúc nào." : undefined, tone: "success" }); }} onClose={() => setShoot(null)} />}
         {hist && <HistoryDialog key={`hi-${hist}`} clip={hist} list={runs.runs[hist] ?? []} now={runs.now} mock={MOCK_VIDEO} onUse={(id) => runs.restore(hist, id)} onClose={() => setHist(null)} />}
         {openView && (

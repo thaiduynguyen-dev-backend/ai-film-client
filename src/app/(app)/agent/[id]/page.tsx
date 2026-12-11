@@ -5,10 +5,10 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { ArrowLeft, ArrowUp, Bot, Check, Loader2, OctagonX, Play, TriangleAlert, UserRound, Wallet } from "lucide-react";
 import { Badge } from "@/components/ui";
-import { STAGES, newMessage, patchChat, useChat, type Chat, type ChatMessage, type StageKey, type StageStatus } from "@/lib/chats";
-import { nextReply } from "@/lib/chatMock";
+import { useToast } from "@/components/Toast";
+import { STAGES, patchChat, sendMessage, useChat, type Chat, type ChatMessage, type StageKey, type StageStatus } from "@/lib/chats";
 
-const usd = (n: number) => `$${n.toFixed(2)}`.replace(".", ",");
+const usd = (n: number) => `$${n.toFixed(n < 0.1 ? 3 : 2)}`.replace(".", ",");
 
 const STATUS: Record<StageStatus, { label: string; tone: "idle" | "warn" | "ok" | "info" }> = {
   todo: { label: "Chưa tới lượt", tone: "idle" },
@@ -33,6 +33,11 @@ function Bubble({ m, last, answered, onPick }: { m: ChatMessage; last: boolean; 
       <span className={`mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-full ${mine ? "bg-surface-3 text-muted" : "bg-accent/15 text-accent"}`}>{mine ? <UserRound size={16} /> : <Bot size={17} />}</span>
       <div className={`min-w-0 max-w-[88%] space-y-2.5 ${mine ? "items-end" : ""}`}>
         <div className={`whitespace-pre-wrap rounded-2xl px-4 py-2.5 text-[14.5px] leading-relaxed ${mine ? "rounded-tr-md bg-accent text-accent-ink" : "rounded-tl-md border border-line bg-surface"}`}>{m.text}</div>
+        {!mine && m.model && (
+          <p className="px-1 text-[11px] text-subtle">
+            {m.model.replace(/^anthropic:/, "")}{m.inTok || m.outTok ? ` · ${(m.inTok ?? 0).toLocaleString("en-US")} vào, ${(m.outTok ?? 0).toLocaleString("en-US")} ra` : ""}{typeof m.usd === "number" ? ` · ${usd(m.usd)}` : ""}
+          </p>
+        )}
         {m.premises && (
           <div className="grid gap-2.5 sm:grid-cols-3">
             {m.premises.map((p) => (
@@ -56,15 +61,17 @@ function Bubble({ m, last, answered, onPick }: { m: ChatMessage; last: boolean; 
 }
 
 function StagePanel({ chat }: { chat: Chat }) {
-  const set = (key: StageKey, p: Partial<Chat["stages"][StageKey]>) => patchChat(chat.id, (c) => ({ ...c, stages: { ...c.stages, [key]: { ...c.stages[key], ...p } } }));
-  // Duyệt khâu: khâu này xong, khâu kế tiếp chuyển sang đang làm (mẫu: chưa chạy thật)
-  const approve = (key: StageKey) => patchChat(chat.id, (c) => {
+  const toast = useToast();
+  const save = (p: Parameters<typeof patchChat>[1]) => { patchChat(chat.id, p).catch((e: Error) => toast({ title: "Chưa lưu được", desc: e.message, tone: "error" })); };
+  const set = (key: StageKey, p: Partial<Chat["stages"][StageKey]>) => save({ stages: { ...chat.stages, [key]: { ...chat.stages[key], ...p } } });
+  // Duyệt khâu: khâu này xong, khâu kế tiếp chuyển sang đang làm (các khâu sau Kịch bản chưa chạy thật)
+  const approve = (key: StageKey) => {
     const i = STAGES.findIndex((s) => s.key === key);
     const next = STAGES[i + 1];
-    const stages = { ...c.stages, [key]: { ...c.stages[key], status: "done" as StageStatus } };
+    const stages = { ...chat.stages, [key]: { ...chat.stages[key], status: "done" as StageStatus } };
     if (next) stages[next.key] = { ...stages[next.key], status: "running" };
-    return { ...c, stages };
-  });
+    save({ stages });
+  };
   const pct = Math.min(100, (chat.spent / Math.max(0.01, chat.budget)) * 100);
 
   return (
@@ -113,19 +120,19 @@ function StagePanel({ chat }: { chat: Chat }) {
       <section className="rounded-2xl border border-line bg-surface p-4">
         <div className="mb-2 flex items-center justify-between">
           <h2 className="text-[15px] font-semibold">Chi tiêu</h2>
-          <button onClick={() => patchChat(chat.id, (c) => ({ ...c, paused: !c.paused }))} className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[12px] font-semibold ring-1 transition ${chat.paused ? "bg-ok/15 text-ok ring-ok/30 hover:bg-ok/25" : "bg-err/10 text-err ring-err/30 hover:bg-err/20"}`}>
+          <button onClick={() => save({ paused: !chat.paused })} className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[12px] font-semibold ring-1 transition ${chat.paused ? "bg-ok/15 text-ok ring-ok/30 hover:bg-ok/25" : "bg-err/10 text-err ring-err/30 hover:bg-err/20"}`}>
             {chat.paused ? <><Play size={12} /> Tiếp tục</> : <><OctagonX size={12} /> Dừng khẩn cấp</>}
           </button>
         </div>
         <div className="flex items-baseline justify-between text-[13px]">
-          <span className="text-muted">Đã chi tập này</span>
+          <span className="text-muted">Đã chi cuộc chat này</span>
           <b className="tabular-nums">{usd(chat.spent)} <span className="font-normal text-subtle">/ {usd(chat.budget)}</span></b>
         </div>
         <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-surface-3"><div className={`h-full rounded-full ${pct > 85 ? "bg-err" : "bg-accent"}`} style={{ width: `${pct}%` }} /></div>
-        <label className="mt-3 flex items-center justify-between gap-3 text-[12.5px] text-muted">Trần mỗi tập (USD)
-          <input type="number" min={0} step={0.5} value={chat.budget} onChange={(e) => patchChat(chat.id, (c) => ({ ...c, budget: Math.max(0, Number(e.target.value) || 0) }))} className="h-8 w-[84px] rounded-lg border border-line-strong bg-surface px-2 text-right font-mono text-[13px] text-fg outline-none focus:border-accent" />
+        <label className="mt-3 flex items-center justify-between gap-3 text-[12.5px] text-muted">Trần cuộc chat (USD)
+          <input type="number" min={0} step={0.5} value={chat.budget} onChange={(e) => save({ budget: Math.max(0, Number(e.target.value) || 0) })} className="h-8 w-[84px] rounded-lg border border-line-strong bg-surface px-2 text-right font-mono text-[13px] text-fg outline-none focus:border-accent" />
         </label>
-        <p className="mt-2 text-[11.5px] leading-snug text-subtle">Chạm trần thì Agent dừng hẳn và chờ bạn. Mỗi ảnh hoặc clip tạo lại tối đa vài lần, quá thì báo bạn, không tự lặp.</p>
+        <p className="mt-2 text-[11.5px] leading-snug text-subtle">Chạm trần thì Agent dừng hẳn và chờ bạn tăng trần. Chỉ tính tiền chat (Claude); ảnh và clip sẽ tính khi các khâu đó được nối.</p>
       </section>
     </aside>
   );
@@ -133,21 +140,21 @@ function StagePanel({ chat }: { chat: Chat }) {
 
 export default function AgentChat() {
   const { id } = useParams<{ id: string }>();
-  const chat = useChat(id);
+  const { chat, loading } = useChat(id);
+  const toast = useToast();
   const [text, setText] = useState("");
   const [typing, setTyping] = useState(false);
   const [tab, setTab] = useState<"chat" | "stages">("chat");
   const end = useRef<HTMLDivElement>(null);
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   useEffect(() => { end.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [chat?.messages.length, typing]);
-  useEffect(() => () => clearTimeout(timer.current), []);
 
+  if (!chat && loading) return <div className="mx-auto max-w-[560px] px-6 py-24 text-center text-[13px] text-muted"><Loader2 size={18} className="mx-auto mb-2 animate-spin" />Đang tải cuộc chat…</div>;
   if (!chat) {
     return (
       <div className="mx-auto max-w-[560px] px-6 py-24 text-center">
         <p className="text-[15px] font-medium">Không thấy cuộc chat này</p>
-        <p className="mt-1 text-[13px] text-muted">Cuộc chat mẫu chỉ lưu trên trình duyệt này. Có thể bạn đã xóa, hoặc đang mở bằng máy khác.</p>
+        <p className="mt-1 text-[13px] text-muted">Có thể cuộc chat đã bị xóa, hoặc thuộc tài khoản khác.</p>
         <Link href="/agent" className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-accent px-3.5 py-2 text-[13px] font-semibold text-accent-ink"><ArrowLeft size={14} /> Về danh sách Agent</Link>
       </div>
     );
@@ -156,21 +163,21 @@ export default function AgentChat() {
   const lastAgent = [...chat.messages].reverse().find((m) => m.role === "agent");
   const answered = chat.messages[chat.messages.length - 1]?.role === "user";
 
-  const send = (raw: string) => {
+  const send = async (raw: string) => {
     const t = raw.trim();
     if (!t || typing || chat.paused) return;
     setText("");
-    patchChat(chat.id, (c) => ({ ...c, messages: [...c.messages, newMessage({ role: "user", text: t })] }));
     setTyping(true);
-    timer.current = setTimeout(() => {
-      patchChat(chat.id, (c) => {
-        const r = nextReply(c, t);
-        const stages = r.scriptWaiting ? { ...c.stages, script: { ...c.stages.script, status: "waiting" as StageStatus } } : c.stages;
-        return { ...c, step: r.step, stages, messages: [...c.messages, ...r.messages.map(newMessage)] };
-      });
+    try {
+      await sendMessage(chat.id, t);
+    } catch (e) {
+      setText(t);
+      toast({ title: "Agent chưa trả lời được", desc: (e as Error).message, tone: "error" });
+    } finally {
       setTyping(false);
-    }, 800);
+    }
   };
+  const mock = !chat.model || chat.messages.some((m) => m.model === "mô phỏng");
 
   return (
     <div className="mx-auto flex min-h-full w-full max-w-[1240px] flex-col px-4 pb-4 pt-4 sm:px-8 sm:pt-6">
@@ -178,14 +185,20 @@ export default function AgentChat() {
         <Link href="/agent" aria-label="Về danh sách Agent" className="grid h-9 w-9 place-items-center rounded-xl border border-line text-muted transition hover:border-line-strong hover:text-fg"><ArrowLeft size={16} /></Link>
         <div className="min-w-0 flex-1">
           <h1 className="truncate text-[18px] font-semibold tracking-tight sm:text-[20px]">{chat.title}</h1>
-          <p className="text-[12px] text-subtle">Khung {chat.ratio} · {chat.messages.length} tin nhắn</p>
+          <p className="text-[12px] text-subtle">Khung {chat.ratio} · {chat.messages.length} tin nhắn · {chat.model ? chat.model.replace(/^anthropic:/, "") : "mô phỏng"} · {usd(chat.spent)}</p>
         </div>
         {chat.paused && <Badge tone="err">Đã dừng khẩn cấp</Badge>}
       </div>
 
-      <div className="mt-3 flex items-start gap-2.5 rounded-xl border border-warn/30 bg-warn/5 px-3.5 py-2.5 text-[12.5px] text-muted">
-        <TriangleAlert size={15} className="mt-0.5 shrink-0 text-warn" />
-        <span><b className="font-semibold text-fg">Giao diện mẫu.</b> Agent chưa được nối: câu trả lời là kịch bản có sẵn, các khâu chưa chạy thật và không tốn tiền. Cuộc chat lưu trên trình duyệt này.</span>
+      {mock && (
+        <div className="mt-3 flex items-start gap-2.5 rounded-xl border border-warn/30 bg-warn/5 px-3.5 py-2.5 text-[12.5px] text-muted">
+          <TriangleAlert size={15} className="mt-0.5 shrink-0 text-warn" />
+          <span><b className="font-semibold text-fg">Đang chạy mô phỏng.</b> Server chưa có ANTHROPIC_API_KEY (hoặc model chọn chưa sẵn sàng), nên câu trả lời là kịch bản có sẵn và không tốn tiền.</span>
+        </div>
+      )}
+      <div className="mt-3 flex items-start gap-2.5 rounded-xl border border-line bg-surface-2/50 px-3.5 py-2.5 text-[12.5px] text-muted">
+        <TriangleAlert size={15} className="mt-0.5 shrink-0 text-subtle" />
+        <span>Hiện chỉ khâu <b className="font-semibold text-fg">Kịch bản</b> (hỏi đáp, premise) chạy thật. Các khâu Tài sản, Ảnh, Clip, Video, Xuất chưa nối: công tắc Tự động và nút Duyệt mới chỉ lưu trạng thái.</span>
       </div>
 
       {/* Màn hẹp: chuyển qua lại giữa chat và tiến độ */}
@@ -198,7 +211,7 @@ export default function AgentChat() {
       <div className="mt-4 grid flex-1 gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">
         <section className={`${tab === "chat" ? "flex" : "hidden"} min-h-[420px] min-w-0 flex-col lg:flex`}>
           <div className="flex-1 space-y-5 pb-4">
-            {chat.messages.map((m) => <Bubble key={m.id} m={m} last={m.id === lastAgent?.id} answered={answered || typing} onPick={send} />)}
+            {chat.messages.map((m) => <Bubble key={m.id} m={m} last={m.id === lastAgent?.id} answered={answered || typing} onPick={(t) => void send(t)} />)}
             {typing && (
               <div className="flex items-center gap-3">
                 <span className="grid h-8 w-8 place-items-center rounded-full bg-accent/15 text-accent"><Bot size={17} /></span>
@@ -210,12 +223,12 @@ export default function AgentChat() {
             <div ref={end} style={{ scrollMarginBottom: 130 }} />
           </div>
 
-          <form onSubmit={(e) => { e.preventDefault(); send(text); }} className="sticky bottom-0 -mx-1 bg-[linear-gradient(to_top,var(--bg)_70%,transparent)] px-1 pb-1 pt-4">
+          <form onSubmit={(e) => { e.preventDefault(); void send(text); }} className="sticky bottom-0 -mx-1 bg-[linear-gradient(to_top,var(--bg)_70%,transparent)] px-1 pb-1 pt-4">
             <div className="flex items-end gap-2 rounded-[20px] border border-line-strong bg-surface p-2 pl-4 transition focus-within:border-accent/60">
               <textarea
                 value={text}
                 onChange={(e) => setText(e.target.value)}
-                onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(text); } }}
+                onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void send(text); } }}
                 rows={1}
                 disabled={chat.paused}
                 placeholder={chat.paused ? "Đã dừng khẩn cấp. Bấm Tiếp tục ở khung Chi tiêu để chat tiếp." : "Trả lời Agent hoặc nhắn thêm yêu cầu… (Enter gửi, Shift+Enter xuống dòng)"}

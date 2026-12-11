@@ -46,10 +46,10 @@ export async function uploadAssetImage(project: string, name: string, file: File
 }
 
 /** Tạo ảnh tài sản bằng Seedream từ prompt ảnh, lưu về R2 (tốn tiền thật). Ném Error tiếng Việt nếu thất bại. */
-export async function generateAssetImage(project: string, name: string, prompt: string, ratio: string, model = "5.0-lite"): Promise<{ key: string; url: string; costUsd: number }> {
+export async function generateAssetImage(project: string, name: string, prompt: string, ratio: string, model = "5.0-lite", refs: string[] = []): Promise<{ key: string; url: string; costUsd: number }> {
   let res: Response;
   try {
-    res = await fetch("/api/ark/images", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ project, name, prompt, ratio, model }) });
+    res = await fetch("/api/ark/images", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ project, name, prompt, ratio, model, ...(refs.length ? { refs } : {}) }) });
   } catch {
     throw new Error("không kết nối được máy chủ");
   }

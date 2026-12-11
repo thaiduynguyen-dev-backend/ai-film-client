@@ -10,11 +10,13 @@ import NewProjectDialog from "@/components/NewProjectDialog";
 import EditProjectDialog from "@/components/EditProjectDialog";
 import { useMe } from "@/lib/me";
 import { createChat } from "@/lib/chats";
-import { OPENING } from "@/lib/chatMock";
+import { useToast } from "@/components/Toast";
 import { markOpened, useOpened, useSortedProjects } from "@/lib/recent";
 import { useWorkspace, type Project } from "@/lib/workspace";
 
 const RATIOS: Project["ratio"][] = ["9:16", "16:9"];
+/** Số dự án hiện sẵn ở trang chủ (cuộn xuống để xem hết); nhiều hơn thì có nút Xem thêm */
+const HOME_MAX = 9;
 /** Tên dự án gợi ý: dòng đầu của ý tưởng, tối đa 40 ký tự. */
 const firstLine = (t: string) => t.trim().split(/\r?\n/)[0].slice(0, 40).trim();
 
@@ -38,9 +40,17 @@ export default function HomePage() {
   };
 
   // Gửi ý tưởng: tạo cuộc chat mới với Agent rồi mở thẳng cuộc chat đó (Agent mở đầu bằng câu hỏi khởi động).
-  const start = () => {
-    if (!idea.trim()) return;
-    router.push(`/agent/${createChat(idea.slice(0, 1500), ratio, OPENING)}`);
+  const [starting, setStarting] = useState(false);
+  const toast = useToast();
+  const start = async () => {
+    if (!idea.trim() || starting) return;
+    setStarting(true);
+    try {
+      router.push(`/agent/${await createChat(idea.slice(0, 1500), ratio)}`);
+    } catch (e) {
+      toast({ title: "Chưa mở được cuộc chat", desc: (e as Error).message, tone: "error" });
+      setStarting(false);
+    }
   };
 
   return (
@@ -63,7 +73,7 @@ export default function HomePage() {
           <textarea
             value={idea}
             onChange={(e) => setIdea(e.target.value)}
-            onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); start(); } }}
+            onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); void start(); } }}
             placeholder="Biến một ý tưởng truyện thành một đoạn phim ngắn…"
             rows={4}
             className="block w-full resize-none bg-transparent px-1 text-[16px] leading-relaxed sm:text-[17px] outline-none placeholder:text-subtle"
@@ -76,7 +86,7 @@ export default function HomePage() {
             </div>
             <div className="flex items-center gap-3">
               <span className="hidden text-[12px] text-subtle sm:block">Ctrl + Enter để tiếp tục</span>
-              <button onClick={start} disabled={!idea.trim()} aria-label="Gửi ý tưởng cho agent" title="Bắt đầu cuộc chat với Agent" className="flex h-11 w-11 items-center justify-center rounded-full bg-[image:var(--grad)] text-accent-ink shadow-[0_10px_28px_-8px_var(--accent)] transition hover:brightness-110 active:scale-95 disabled:opacity-40 pulse-ring">
+              <button onClick={() => void start()} disabled={!idea.trim() || starting} aria-label="Gửi ý tưởng cho agent" title="Bắt đầu cuộc chat với Agent" className="flex h-11 w-11 items-center justify-center rounded-full bg-[image:var(--grad)] text-accent-ink shadow-[0_10px_28px_-8px_var(--accent)] transition hover:brightness-110 active:scale-95 disabled:opacity-40 pulse-ring">
                 <ArrowUp size={21} strokeWidth={2.4} />
               </button>
             </div>
@@ -106,11 +116,11 @@ export default function HomePage() {
         <section style={{ "--d": ".7s" } as React.CSSProperties} className="rise mt-12">
           <div className="mb-4 flex items-center justify-between">
             <h2 className="text-[20px] font-semibold">Dự án</h2>
-            <Link href="/projects" className="flex items-center gap-0.5 rounded-lg bg-accent/10 px-3 py-1.5 text-[13.5px] font-medium text-accent transition hover:bg-accent/20">Xem thêm <ChevronRight size={15} /></Link>
+            {sorted.length > HOME_MAX && <Link href="/projects" className="flex items-center gap-0.5 rounded-lg bg-accent/10 px-3 py-1.5 text-[13.5px] font-medium text-accent transition hover:bg-accent/20">Xem thêm {sorted.length - HOME_MAX} dự án <ChevronRight size={15} /></Link>}
           </div>
           <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3">
             <NewProjectCard onClick={() => setCreating(true)} />
-            {sorted.slice(0, 2).map((p) => (
+            {sorted.slice(0, HOME_MAX).map((p) => (
               <ProjectCard key={p.id} project={p} opened={opened[p.id]} onOpen={() => open(p)} onEdit={() => setEditing(p.id)} />
             ))}
           </div>

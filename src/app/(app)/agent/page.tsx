@@ -3,12 +3,13 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowUp, Bot, Calculator, MessageSquare, Trash2, Zap } from "lucide-react";
+import { ArrowUp, Bot, Calculator, Loader2, MessageSquare, Trash2, Zap } from "lucide-react";
 import { Badge } from "@/components/ui";
 import { useConfirm } from "@/components/ConfirmDialog";
+import { useToast } from "@/components/Toast";
 import { STAGES, createChat, currentStage, removeChat, useChats, type Chat } from "@/lib/chats";
-import { OPENING } from "@/lib/chatMock";
 
+const usd = (n: number) => `$${n.toFixed(2)}`.replace(".", ",");
 const ago = (t: number) => {
   const m = Math.round((Date.now() - t) / 60000);
   if (m < 1) return "Vừa xong";
@@ -24,17 +25,27 @@ const doneCount = (c: Chat) => STAGES.filter((s) => c.stages[s.key].status === "
 /** Trang Agent: danh sách các cuộc chat để mở lại, và ô bắt đầu cuộc chat mới. */
 export default function AgentHome() {
   const router = useRouter();
-  const chats = useChats();
+  const { chats, loading, error } = useChats();
+  const toast = useToast();
+  const [starting, setStarting] = useState(false);
   const ask = useConfirm();
   const [idea, setIdea] = useState("");
   const [ratio, setRatio] = useState<Chat["ratio"]>("9:16");
 
-  const start = () => {
-    if (!idea.trim()) return;
-    router.push(`/agent/${createChat(idea, ratio, OPENING)}`);
+  const start = async () => {
+    if (!idea.trim() || starting) return;
+    setStarting(true);
+    try {
+      router.push(`/agent/${await createChat(idea, ratio)}`);
+    } catch (e) {
+      toast({ title: "Chưa mở được cuộc chat", desc: (e as Error).message, tone: "error" });
+      setStarting(false);
+    }
   };
   const del = async (c: Chat) => {
-    if (await ask({ title: `Xóa cuộc chat "${c.title}"?`, desc: "Cuộc chat mẫu chỉ lưu trên trình duyệt này, xóa là không lấy lại được.", tone: "warn", confirmLabel: "Xóa" })) removeChat(c.id);
+    if (await ask({ title: `Xóa cuộc chat "${c.title}"?`, desc: "Xóa cả hội thoại và trạng thái các khâu. Số tiền đã chi vẫn còn trong sổ chi tiêu.", tone: "warn", confirmLabel: "Xóa" })) {
+      try { await removeChat(c.id); } catch (e) { toast({ title: "Chưa xóa được", desc: (e as Error).message, tone: "error" }); }
+    }
   };
 
   return (
@@ -55,7 +66,7 @@ export default function AgentHome() {
         <textarea
           value={idea}
           onChange={(e) => setIdea(e.target.value)}
-          onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); start(); } }}
+          onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); void start(); } }}
           placeholder="Bắt đầu cuộc chat mới: gõ ý tưởng truyện, hoặc chỉ một câu hỏi…"
           rows={3}
           className="block w-full resize-none bg-transparent px-1 text-[16px] leading-relaxed outline-none placeholder:text-subtle"
@@ -68,8 +79,8 @@ export default function AgentHome() {
           </div>
           <div className="flex items-center gap-3">
             <span className="hidden text-[12px] text-subtle sm:block">Ctrl + Enter để bắt đầu</span>
-            <button onClick={start} disabled={!idea.trim()} className="inline-flex h-11 items-center gap-2 rounded-full bg-[image:var(--grad)] px-5 text-[14px] font-semibold text-accent-ink shadow-[0_10px_28px_-8px_var(--accent)] transition hover:brightness-110 active:scale-[0.98] disabled:opacity-40">
-              <ArrowUp size={18} strokeWidth={2.4} /> Bắt đầu
+            <button onClick={() => void start()} disabled={!idea.trim() || starting} className="inline-flex h-11 items-center gap-2 rounded-full bg-[image:var(--grad)] px-5 text-[14px] font-semibold text-accent-ink shadow-[0_10px_28px_-8px_var(--accent)] transition hover:brightness-110 active:scale-[0.98] disabled:opacity-40">
+              {starting ? <Loader2 size={18} className="animate-spin" /> : <ArrowUp size={18} strokeWidth={2.4} />} {starting ? "Agent đang đọc…" : "Bắt đầu"}
             </button>
           </div>
         </div>
@@ -77,7 +88,11 @@ export default function AgentHome() {
 
       <section className="mt-9">
         <h2 className="mb-3 text-[17px] font-semibold">Cuộc chat gần đây {chats.length > 0 && <span className="text-[13px] font-normal text-subtle">({chats.length})</span>}</h2>
-        {chats.length === 0 ? (
+        {loading ? (
+          <p className="text-[13px] text-muted">Đang tải…</p>
+        ) : error && chats.length === 0 ? (
+          <p className="rounded-xl border border-err/30 bg-err/5 px-4 py-3 text-[13px] text-err">Không tải được danh sách: {error}</p>
+        ) : chats.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-line px-6 py-12 text-center">
             <span className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-surface-2 text-subtle"><MessageSquare size={22} /></span>
             <p className="mt-3 text-[14px] text-muted">Chưa có cuộc chat nào. Gõ ý tưởng ở trên để bắt đầu, Agent sẽ hỏi vài câu rồi đề xuất hướng.</p>
@@ -91,7 +106,7 @@ export default function AgentHome() {
                 <li key={c.id} className="group relative">
                   <Link href={`/agent/${c.id}`} className="block rounded-2xl border border-line bg-surface p-4 pr-12 transition hover:-translate-y-0.5 hover:border-accent/50 hover:shadow-[0_18px_40px_-24px_var(--accent)]">
                     <div className="truncate text-[15px] font-semibold">{c.title}</div>
-                    <div className="mt-0.5 text-[12px] text-subtle">Khung {c.ratio} · {ago(c.updatedAt)}</div>
+                    <div className="mt-0.5 text-[12px] text-subtle">Khung {c.ratio} · {ago(c.updatedAt)} · {usd(c.spent)}</div>
                     <div className="mt-3 flex flex-wrap items-center gap-2">
                       {cur ? <Badge tone={c.stages[cur.key].status === "waiting" ? "warn" : "info"}>{cur.label}{c.stages[cur.key].status === "waiting" ? ": chờ duyệt" : ""}</Badge> : <Badge tone="ok">Đã xong</Badge>}
                       <span className="text-[12px] text-muted">{done}/{STAGES.length} khâu</span>

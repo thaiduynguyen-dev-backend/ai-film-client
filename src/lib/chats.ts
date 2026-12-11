@@ -1,10 +1,10 @@
 "use client";
 
-import { useMemo, useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 
 /**
- * Cuộc chat với Agent (GIAO DIỆN MẪU): lưu ở localStorage của trình duyệt, chưa nối server và chưa gọi model nào.
- * Dữ liệu và các khâu ở đây là khung để dựng giao diện; khi nối Agent thật thì thay phần lưu bằng DB phía server.
+ * Cuộc chat với Agent. Lưu ở DB phía server (bảng agent_chats), mở được từ máy khác.
+ * Client giữ một bản nhớ tạm để giao diện phản hồi ngay, rồi đồng bộ qua /api/agent/chats.
  */
 
 export const STAGES = [
@@ -30,79 +30,128 @@ export type ChatMessage = {
   chips?: string[];
   /** Các hướng premise để chọn */
   premises?: Premise[];
+  /** Tin của Agent: token và tiền của lượt gọi */
+  inTok?: number;
+  outTok?: number;
+  usd?: number | null;
+  model?: string;
 };
 
 export type Chat = {
   id: string;
   title: string;
   ratio: "9:16" | "16:9";
+  /** `nhà_cung_cấp:mã_model`; rỗng là chạy mô phỏng */
+  model: string;
   createdAt: number;
   updatedAt: number;
   messages: ChatMessage[];
-  /** Bước hỏi đáp hiện tại của kịch bản mẫu */
-  step: number;
+  /** Số tin thật (danh sách chỉ tải tin cuối) */
+  messageCount: number;
   stages: Record<StageKey, { status: StageStatus; auto: boolean }>;
-  /** Trần chi tiêu mỗi tập (USD) và số đã chi */
+  /** Trần chi tiêu của cuộc chat (USD) và số đã chi */
   budget: number;
   spent: number;
   paused: boolean;
 };
 
-const KEY = "afs-chats";
-const EVENT = "afs-chats-change";
-const uid = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : String(Date.now() + Math.random()));
+type Raw = Omit<Chat, "createdAt" | "updatedAt" | "messageCount"> & { createdAt: string; updatedAt: string; messageCount?: number };
+const fromRaw = (r: Raw): Chat => ({ ...r, createdAt: Date.parse(r.createdAt), updatedAt: Date.parse(r.updatedAt), messageCount: r.messageCount ?? r.messages.length });
 
-const subscribe = (cb: () => void) => {
-  window.addEventListener(EVENT, cb);
-  window.addEventListener("storage", cb);
-  return () => { window.removeEventListener(EVENT, cb); window.removeEventListener("storage", cb); };
-};
-const read = () => { try { return localStorage.getItem(KEY) ?? ""; } catch { return ""; } };
-const write = (list: Chat[]) => {
-  try { localStorage.setItem(KEY, JSON.stringify(list)); } catch { /* đầy bộ nhớ hoặc bị chặn: bỏ qua */ }
-  window.dispatchEvent(new Event(EVENT));
-};
-const parse = (raw: string): Chat[] => { try { return raw ? (JSON.parse(raw) as Chat[]) : []; } catch { return []; } };
-
-export const newMessage = (m: Omit<ChatMessage, "id" | "at">): ChatMessage => ({ id: uid(), at: Date.now(), ...m });
-
-const freshStages = (): Chat["stages"] => ({
-  script: { status: "running", auto: false },
-  assets: { status: "todo", auto: false },
-  images: { status: "todo", auto: false },
-  clips: { status: "todo", auto: false },
-  video: { status: "todo", auto: false },
-  export: { status: "todo", auto: false },
-});
-
-/** Tên cuộc chat: dòng đầu của ý tưởng, tối đa 48 ký tự. */
-const titleOf = (idea: string) => idea.trim().split(/\r?\n/)[0].slice(0, 48).trim() || "Cuộc chat mới";
-
-/** Tạo cuộc chat mới từ ý tưởng; trả về mã để chuyển trang. Agent mở đầu bằng câu hỏi khởi động (xem chatMock). */
-export function createChat(idea: string, ratio: Chat["ratio"], opening: Omit<ChatMessage, "id" | "at">): string {
-  const now = Date.now();
-  const chat: Chat = {
-    id: uid(), title: titleOf(idea), ratio, createdAt: now, updatedAt: now, step: 0,
-    messages: [newMessage({ role: "user", text: idea.trim() }), newMessage(opening)],
-    stages: freshStages(), budget: 5, spent: 0, paused: false,
-  };
-  write([chat, ...parse(read())]);
-  return chat.id;
+async function api<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(`/api/agent${path}`, { ...init, headers: init?.body ? { "Content-Type": "application/json" } : undefined });
+  const body = (await res.json().catch(() => null)) as { message?: string | string[] } | null;
+  if (!res.ok) throw new Error(Array.isArray(body?.message) ? body!.message.join(", ") : (body?.message ?? `Lỗi ${res.status}`));
+  return body as T;
 }
 
-export const patchChat = (id: string, fn: (c: Chat) => Chat) => {
-  write(parse(read()).map((c) => (c.id === id ? { ...fn(c), updatedAt: Date.now() } : c)));
-};
-export const removeChat = (id: string) => write(parse(read()).filter((c) => c.id !== id));
+// ----- Kho nhớ tạm -----
+type State = { list: Chat[] | null; byId: Record<string, Chat>; error: string };
+let state: State = { list: null, byId: {}, error: "" };
+const subs = new Set<() => void>();
+const set = (fn: (s: State) => State) => { state = fn(state); subs.forEach((f) => f()); };
+const subscribe = (cb: () => void) => { subs.add(cb); return () => { subs.delete(cb); }; };
+const snap = () => state;
+const server = () => state;
 
-export function useChats(): Chat[] {
-  const raw = useSyncExternalStore(subscribe, read, () => "");
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  return useMemo(() => parse(raw).sort((a, b) => b.updatedAt - a.updatedAt), [raw]);
+const upsert = (c: Chat) => set((s) => ({
+  ...s,
+  byId: { ...s.byId, [c.id]: c },
+  list: s.list ? [c, ...s.list.filter((x) => x.id !== c.id)].sort((a, b) => b.updatedAt - a.updatedAt) : s.list,
+}));
+
+export async function loadChats() {
+  try {
+    const rows = await api<Raw[]>("/chats");
+    set((s) => ({ ...s, list: rows.map(fromRaw), error: "" }));
+  } catch (e) {
+    set((s) => ({ ...s, list: s.list ?? [], error: (e as Error).message }));
+  }
 }
-export function useChat(id: string): Chat | null {
-  const raw = useSyncExternalStore(subscribe, read, () => "");
-  return useMemo(() => parse(raw).find((c) => c.id === id) ?? null, [raw, id]);
+
+export async function loadChat(id: string) {
+  try {
+    upsert(fromRaw(await api<Raw>(`/chats/${id}`)));
+  } catch (e) {
+    set((s) => ({ ...s, error: (e as Error).message }));
+  }
+}
+
+/** Tạo cuộc chat từ ý tưởng, Agent trả lời tin đầu rồi mới xong. Trả về mã để chuyển trang; lỗi thì ném ra. */
+export async function createChat(idea: string, ratio: Chat["ratio"], model?: string): Promise<string> {
+  const c = fromRaw(await api<Raw>("/chats", { method: "POST", body: JSON.stringify({ idea, ratio, model }) }));
+  upsert(c);
+  return c.id;
+}
+
+/** Gửi tin và chờ Agent trả lời. Tin của bạn hiện ngay; lỗi thì tin hiện ra bị gỡ lại và ném lỗi. */
+export async function sendMessage(id: string, text: string): Promise<void> {
+  const before = state.byId[id];
+  if (before) upsert({ ...before, messages: [...before.messages, { id: `tmp-${Date.now()}`, role: "user", text, at: Date.now() }] });
+  try {
+    upsert(fromRaw(await api<Raw>(`/chats/${id}/messages`, { method: "POST", body: JSON.stringify({ text }) })));
+  } catch (e) {
+    if (before) upsert(before);
+    throw e;
+  }
+}
+
+/** Sửa khâu, trần chi tiêu, dừng khẩn cấp, tên. Giao diện đổi ngay, server cập nhật sau. */
+export async function patchChat(id: string, p: Partial<Pick<Chat, "stages" | "budget" | "paused" | "title" | "model">>): Promise<void> {
+  const before = state.byId[id];
+  if (before) upsert({ ...before, ...p });
+  try {
+    upsert(fromRaw(await api<Raw>(`/chats/${id}`, { method: "PATCH", body: JSON.stringify(p) })));
+  } catch (e) {
+    if (before) upsert(before);
+    throw e;
+  }
+}
+
+export async function removeChat(id: string): Promise<void> {
+  await api(`/chats/${id}`, { method: "DELETE" });
+  set((s) => {
+    const { [id]: _gone, ...rest } = s.byId;
+    void _gone;
+    return { ...s, byId: rest, list: s.list?.filter((c) => c.id !== id) ?? null };
+  });
+}
+
+/** Danh sách cuộc chat của bạn, mới nhất trước. `loading` khi chưa tải xong lần đầu. */
+export function useChats(): { chats: Chat[]; loading: boolean; error: string } {
+  const s = useSyncExternalStore(subscribe, snap, server);
+  useEffect(() => { void loadChats(); }, []);
+  return { chats: s.list ?? [], loading: s.list === null, error: s.error };
+}
+
+/** Một cuộc chat; tải từ server khi mở. `null` và `loading=false` nghĩa là không thấy. */
+export function useChat(id: string): { chat: Chat | null; loading: boolean; error: string } {
+  const s = useSyncExternalStore(subscribe, snap, server);
+  const chat = s.byId[id] ?? null;
+  // Có bản nhớ tạm từ danh sách (chỉ tin cuối) thì vẫn tải đủ hội thoại
+  const full = !!chat && chat.messages.length >= chat.messageCount;
+  useEffect(() => { if (!full) void loadChat(id); }, [id, full]);
+  return { chat, loading: !chat && !s.error, error: s.error };
 }
 
 /** Khâu đang đứng: khâu đầu tiên chưa xong. */

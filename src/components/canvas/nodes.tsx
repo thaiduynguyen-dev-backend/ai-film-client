@@ -1,7 +1,7 @@
 "use client";
 
 import { Handle, Position, type NodeProps } from "@xyflow/react";
-import { Check, Download, Eye, Film, ImagePlus, Loader2, Mic, Pencil, Send, Sparkles, Trash2, TriangleAlert, Type } from "lucide-react";
+import { Check, Download, Eye, Film, ImagePlus, Layers, Loader2, Mic, Pencil, Send, Sparkles, Trash2, TriangleAlert, Type } from "lucide-react";
 import { memo, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { useToast } from "@/components/Toast";
@@ -127,7 +127,7 @@ export const CImageNode = memo(function CImageNode({ data, selected }: NodeProps
 });
 
 function AssetCard({ name, selected = false }: { name: string; selected?: boolean }) {
-  const { names, open, related, pickImage, approve, busy, removeCustom, genImage, generating, dropTarget } = useCanvas();
+  const { names, open, related, pickImage, approve, busy, removeCustom, genImage, generating, dropTarget, variantOf, genNames } = useCanvas();
   const dl = useDownload();
   const info = names.get(name);
   const a = info?.asset;
@@ -137,7 +137,8 @@ function AssetCard({ name, selected = false }: { name: string; selected?: boolea
   const mine = info?.custom;
   const dim = open !== null && !related.has(name);
   const focus = open !== null && related.has(name);
-  const loading = busy === name;
+  const gen = genNames.has(name);
+  const loading = busy === name || gen;
   const drop = dropTarget === name && !mine;
   return (
     <div
@@ -152,6 +153,11 @@ function AssetCard({ name, selected = false }: { name: string; selected?: boolea
             <div className="h-full w-full">
               <Thumb image={a.image} name={a.name} />
             </div>
+            {gen && (
+              <div className="absolute inset-0 grid place-items-center bg-black/60 text-center text-[11.5px] font-medium text-white backdrop-blur-[1px]">
+                <span className="flex flex-col items-center gap-1.5"><Loader2 size={20} className="animate-spin" />Đang tạo lại…</span>
+              </div>
+            )}
             {zoom && imgUrl && <Zoom url={imgUrl} name={a.name} onClose={() => setZoom(false)} />}
             <div className="nodrag nopan absolute inset-x-2 bottom-2 flex gap-1 opacity-0 transition focus-within:opacity-100 group-hover:opacity-100">
               <button
@@ -173,6 +179,14 @@ function AssetCard({ name, selected = false }: { name: string; selected?: boolea
                 </button>
               )}
               <button
+                onClick={(e) => { e.stopPropagation(); variantOf(a.name); }}
+                title="Tạo ảnh khác từ ảnh này (BytePlus, tốn tiền)"
+                aria-label="Tạo ảnh khác từ ảnh này"
+                className="inline-flex items-center justify-center rounded-md bg-black/65 px-2 py-1 text-white backdrop-blur transition hover:bg-accent"
+              >
+                <Layers size={12} />
+              </button>
+              <button
                 onClick={(e) => { e.stopPropagation(); pickImage(a.name); }}
                 title="Đổi ảnh"
                 aria-label="Đổi ảnh"
@@ -190,7 +204,7 @@ function AssetCard({ name, selected = false }: { name: string; selected?: boolea
             className="nodrag nopan flex h-full w-full flex-col items-center justify-center gap-1.5 rounded-lg border border-dashed border-line-strong text-[11.5px] text-muted transition hover:border-accent hover:text-accent"
           >
             {loading ? <Loader2 size={18} className="animate-spin" /> : <ImagePlus size={18} />}
-            {loading ? "Đang tải..." : "Tải ảnh lên"}
+            {gen ? "Seedream đang tạo ảnh…" : loading ? "Đang tải..." : "Tải ảnh lên"}
             {a.prompt && !loading && (
               <span
                 role="button"

@@ -30,6 +30,10 @@ export type CanvasCtxValue = {
   removeCustom: (id: string) => void;
   /** Tên tài sản hoặc giọng đang nằm dưới ảnh/audio bạn kéo (để tô sáng chỗ sẽ thả vào) */
   dropTarget: string | null;
+  /** Mở hộp thoại tạo ảnh khác (Seedream) từ ảnh của tài sản hoặc node ảnh này */
+  variantOf: (name: string) => void;
+  /** Tên các node ảnh đang được Seedream tạo (hiện hiệu ứng đang tạo) */
+  genNames: Set<string>;
 };
 
 export const CanvasCtx = createContext<CanvasCtxValue | null>(null);
