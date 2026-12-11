@@ -7,7 +7,7 @@ import { ArrowUp, Bot, Calculator, Loader2, MessageSquare, Trash2, Zap } from "l
 import { Badge } from "@/components/ui";
 import { useConfirm } from "@/components/ConfirmDialog";
 import { useToast } from "@/components/Toast";
-import { STAGES, createChat, currentStage, removeChat, useChats, type Chat } from "@/lib/chats";
+import { STAGES, createChat, currentStage, removeChat, useChatModels, useChats, type Chat } from "@/lib/chats";
 
 const usd = (n: number) => `$${n.toFixed(2)}`.replace(".", ",");
 const ago = (t: number) => {
@@ -28,6 +28,10 @@ export default function AgentHome() {
   const { chats, loading, error } = useChats();
   const toast = useToast();
   const [starting, setStarting] = useState(false);
+  const { models, skills, loaded } = useChatModels();
+  const [skill, setSkill] = useState<string | undefined>(undefined);
+  const [thu, setThu] = useState(false);
+  const mock = thu || (loaded && models.length === 0);
   const ask = useConfirm();
   const [idea, setIdea] = useState("");
   const [ratio, setRatio] = useState<Chat["ratio"]>("9:16");
@@ -36,7 +40,7 @@ export default function AgentHome() {
     if (!idea.trim() || starting) return;
     setStarting(true);
     try {
-      router.push(`/agent/${await createChat(idea, ratio)}`);
+      router.push(`/agent/${await createChat(idea, ratio, { mock, skill })}`);
     } catch (e) {
       toast({ title: "Chưa mở được cuộc chat", desc: (e as Error).message, tone: "error" });
       setStarting(false);
@@ -78,6 +82,14 @@ export default function AgentHome() {
             ))}
           </div>
           <div className="flex items-center gap-3">
+            <div role="group" aria-label="Thử hoặc thật" className="inline-flex rounded-full bg-surface-2 p-1 text-[12.5px] font-medium">
+              <button onClick={() => setThu(true)} aria-pressed={mock} title="Trả lời có sẵn, không gọi model, không tốn tiền" className={`rounded-full px-3 py-1 transition ${mock ? "bg-warn/15 text-warn" : "text-muted hover:text-fg"}`}>Thử</button>
+              <button onClick={() => setThu(false)} disabled={loaded && models.length === 0} aria-pressed={!mock} title={models.length ? "Gọi Claude thật, tính tiền theo token" : "Server chưa có ANTHROPIC_API_KEY"} className={`rounded-full px-3 py-1 transition disabled:cursor-not-allowed disabled:opacity-40 ${!mock ? "bg-ok/15 text-ok" : "text-muted hover:text-fg"}`}>Thật</button>
+            </div>
+            <select value={skill ?? skills[0]?.id ?? ""} onChange={(e) => setSkill(e.target.value)} aria-label="Skill" className="h-9 max-w-[200px] rounded-full border border-line-strong bg-surface-2 px-3 text-[12.5px] text-fg">
+              {skills.map((k) => <option key={k.id} value={k.id}>Skill: {k.label}</option>)}
+              <option value="">Không dùng skill</option>
+            </select>
             <span className="hidden text-[12px] text-subtle sm:block">Ctrl + Enter để bắt đầu</span>
             <button onClick={() => void start()} disabled={!idea.trim() || starting} className="inline-flex h-11 items-center gap-2 rounded-full bg-[image:var(--grad)] px-5 text-[14px] font-semibold text-accent-ink shadow-[0_10px_28px_-8px_var(--accent)] transition hover:brightness-110 active:scale-[0.98] disabled:opacity-40">
               {starting ? <Loader2 size={18} className="animate-spin" /> : <ArrowUp size={18} strokeWidth={2.4} />} {starting ? "Agent đang đọc…" : "Bắt đầu"}

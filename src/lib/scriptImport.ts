@@ -206,6 +206,7 @@ export type SkillInfo = { id: string; name: string; version: string; format: "v3
 const SKILL_KEY = (pid: string) => `afs-skill:${pid}`;
 
 /** Danh sách skill trên máy chủ và skill đang chọn cho dự án (nhớ theo dự án trong trình duyệt). */
+export const NO_SKILL = "none";
 export function useSkills() {
   const { project } = useWorkspace();
   const [list, setList] = useState<SkillInfo[]>([]);
@@ -223,7 +224,8 @@ export function useSkills() {
   const remembered = () => { try { return localStorage.getItem(SKILL_KEY(project.id)) ?? ""; } catch { return ""; } };
   const picked = chosen[project.id] ?? (list.length ? remembered() : "");
 
-  const skill = list.some((x) => x.id === picked) ? picked : (list.find((x) => x.isDefault) ?? list[0])?.id ?? "";
+  // "none": nhập mà không chạy bộ kiểm của skill
+  const skill = picked === NO_SKILL ? NO_SKILL : list.some((x) => x.id === picked) ? picked : (list.find((x) => x.isDefault) ?? list[0])?.id ?? "";
   const pick = (id: string) => {
     setChosen((c) => ({ ...c, [project.id]: id }));
     try { localStorage.setItem(SKILL_KEY(project.id), id); } catch { /* chỉ mất khi tải lại */ }

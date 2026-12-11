@@ -3,10 +3,11 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { ArrowLeft, ArrowUp, Bot, Check, Loader2, OctagonX, Play, TriangleAlert, UserRound, Wallet } from "lucide-react";
+import { ArrowLeft, ArrowUp, Bot, Check, Download, FileText, Loader2, OctagonX, Play, TriangleAlert, UserRound, Wallet } from "lucide-react";
 import { Badge } from "@/components/ui";
 import { useToast } from "@/components/Toast";
-import { STAGES, patchChat, sendMessage, useChat, type Chat, type ChatMessage, type StageKey, type StageStatus } from "@/lib/chats";
+import { downloadText } from "@/lib/download";
+import { STAGES, patchChat, sendMessage, useChat, useChatModels, type Chat, type ChatMessage, type StageKey, type StageStatus } from "@/lib/chats";
 
 const usd = (n: number) => `$${n.toFixed(n < 0.1 ? 3 : 2)}`.replace(".", ",");
 
@@ -38,6 +39,16 @@ function Bubble({ m, last, answered, onPick }: { m: ChatMessage; last: boolean; 
             {m.model.replace(/^anthropic:/, "")}{m.inTok || m.outTok ? ` · ${(m.inTok ?? 0).toLocaleString("en-US")} vào, ${(m.outTok ?? 0).toLocaleString("en-US")} ra` : ""}{typeof m.usd === "number" ? ` · ${usd(m.usd)}` : ""}
           </p>
         )}
+        {m.files?.map((f) => (
+          <details key={f.name} className="group rounded-xl border border-accent/30 bg-accent/5">
+            <summary className="flex cursor-pointer list-none items-center gap-2.5 px-3.5 py-2.5 text-[13.5px]">
+              <FileText size={16} className="text-accent" />
+              <span className="min-w-0 flex-1"><b className="block truncate font-semibold">{f.name}</b><span className="text-[11.5px] text-muted">{Math.max(1, Math.round(f.content.length / 1024))} KB · {f.content.split("\n").length} dòng · bấm để xem</span></span>
+              <button type="button" onClick={(e) => { e.preventDefault(); downloadText(f.content, f.name); }} className="inline-flex items-center gap-1.5 rounded-lg bg-accent px-2.5 py-1 text-[12px] font-semibold text-accent-ink transition hover:brightness-110"><Download size={13} /> Tải về</button>
+            </summary>
+            <pre className="max-h-[420px] overflow-auto whitespace-pre-wrap border-t border-accent/20 px-3.5 py-3 font-mono text-[12.5px] leading-relaxed">{f.content}</pre>
+          </details>
+        ))}
         {m.premises && (
           <div className="grid gap-2.5 sm:grid-cols-3">
             {m.premises.map((p) => (
@@ -138,6 +149,36 @@ function StagePanel({ chat }: { chat: Chat }) {
   );
 }
 
+const usd2 = (n: number) => `$${n < 1 ? n.toFixed(2) : n.toFixed(0)}`.replace(".", ",");
+
+/** Chế độ của cuộc chat: Thử (mô phỏng, không tốn tiền) hoặc Thật (gọi model Claude, tính tiền), kèm chọn model. */
+function ModeBox({ chat }: { chat: Chat }) {
+  const toast = useToast();
+  const { models, skills, model: def, loaded } = useChatModels();
+  const real = !!chat.model;
+  const save = (model: string) => { patchChat(chat.id, { model }).catch((e: Error) => toast({ title: "Chưa đổi được", desc: e.message, tone: "error" })); };
+  const canReal = models.length > 0;
+  return (
+    <div className="flex flex-wrap items-center gap-2" aria-label="Chế độ và model">
+      <div role="group" aria-label="Thử hoặc thật" className="inline-flex rounded-lg border border-line-strong bg-surface-2 p-0.5 text-[12.5px] font-medium">
+        <button onClick={() => save("")} aria-pressed={!real} title="Trả lời có sẵn để thử luồng, không gọi model, không tốn tiền" className={`rounded-md px-3 py-1 transition ${!real ? "bg-warn/15 text-warn shadow-sm" : "text-muted hover:text-fg"}`}>Thử <span className="font-normal opacity-80">· miễn phí</span></button>
+        <button onClick={() => { if (def) save(chat.model || def); }} disabled={!canReal} aria-pressed={real} title={canReal ? "Gọi model Claude thật, tính tiền theo token" : loaded ? "Server chưa có ANTHROPIC_API_KEY nên chỉ chạy thử được" : "Đang kiểm tra model"} className={`rounded-md px-3 py-1 transition disabled:cursor-not-allowed disabled:opacity-40 ${real ? "bg-ok/15 text-ok shadow-sm" : "text-muted hover:text-fg"}`}>Thật <span className="font-normal opacity-80">· tốn tiền</span></button>
+      </div>
+      <select value={chat.skill} onChange={(e) => patchChat(chat.id, { skill: e.target.value }).catch((er: Error) => toast({ title: "Chưa đổi được skill", desc: er.message, tone: "error" }))} aria-label="Skill" title="Skill là bộ quy tắc Agent phải theo. Không dùng skill thì Agent làm tự do theo yêu cầu của bạn (và đỡ tốn token nạp quy tắc)." className="h-8 max-w-[210px] rounded-lg border border-line-strong bg-surface px-2 text-[12.5px] text-fg">
+        {skills.map((k) => <option key={k.id} value={k.id}>Skill: {k.label}</option>)}
+        {chat.skill && !skills.some((k) => k.id === chat.skill) && <option value={chat.skill}>Skill: {chat.skill}</option>}
+        <option value="">Không dùng skill</option>
+      </select>
+      {real && (
+        <select value={chat.model} onChange={(e) => save(e.target.value)} aria-label="Model trả lời" className="h-8 max-w-[230px] rounded-lg border border-line-strong bg-surface px-2 text-[12.5px] text-fg">
+          {!models.some((m) => m.id === chat.model) && <option value={chat.model}>{chat.model.replace(/^anthropic:/, "")}</option>}
+          {models.map((m) => <option key={m.id} value={m.id}>{m.label} · {usd2(m.priceIn)}/{usd2(m.priceOut)} mỗi triệu</option>)}
+        </select>
+      )}
+    </div>
+  );
+}
+
 export default function AgentChat() {
   const { id } = useParams<{ id: string }>();
   const { chat, loading } = useChat(id);
@@ -177,7 +218,7 @@ export default function AgentChat() {
       setTyping(false);
     }
   };
-  const mock = !chat.model || chat.messages.some((m) => m.model === "mô phỏng");
+  const mock = !chat.model;
 
   return (
     <div className="mx-auto flex min-h-full w-full max-w-[1240px] flex-col px-4 pb-4 pt-4 sm:px-8 sm:pt-6">
@@ -188,12 +229,13 @@ export default function AgentChat() {
           <p className="text-[12px] text-subtle">Khung {chat.ratio} · {chat.messages.length} tin nhắn · {chat.model ? chat.model.replace(/^anthropic:/, "") : "mô phỏng"} · {usd(chat.spent)}</p>
         </div>
         {chat.paused && <Badge tone="err">Đã dừng khẩn cấp</Badge>}
+        <ModeBox chat={chat} />
       </div>
 
       {mock && (
         <div className="mt-3 flex items-start gap-2.5 rounded-xl border border-warn/30 bg-warn/5 px-3.5 py-2.5 text-[12.5px] text-muted">
           <TriangleAlert size={15} className="mt-0.5 shrink-0 text-warn" />
-          <span><b className="font-semibold text-fg">Đang chạy mô phỏng.</b> Server chưa có ANTHROPIC_API_KEY (hoặc model chọn chưa sẵn sàng), nên câu trả lời là kịch bản có sẵn và không tốn tiền.</span>
+          <span><b className="font-semibold text-fg">Đang ở chế độ Thử.</b> Câu trả lời là kịch bản có sẵn, không gọi model và không tốn tiền. Bấm Thật ở trên để chat với Claude.</span>
         </div>
       )}
       <div className="mt-3 flex items-start gap-2.5 rounded-xl border border-line bg-surface-2/50 px-3.5 py-2.5 text-[12.5px] text-muted">

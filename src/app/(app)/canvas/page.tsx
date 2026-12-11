@@ -388,8 +388,14 @@ function CanvasInner() {
 
   /** Các ảnh/audio tự thêm đang được chọn (kéo khung hoặc giữ Shift rồi bấm) */
   const [picked, setPicked] = useState<string[]>([]);
+  /** Node đang chọn dùng làm tham chiếu: tài sản và giọng của tập, hoặc ảnh/audio tự thêm */
   const pickedRefs = useMemo(
-    () => picked.flatMap((id) => { const c = id.startsWith("x:") ? customMap.get(id.slice(2)) : undefined; return c && (c.kind === "image" || c.kind === "audio") && c.file ? [c] : []; }),
+    () => picked.flatMap((id) => {
+      const m = /^([av]|x):(.+)$/.exec(id);
+      if (!m) return [];
+      if (m[1] === "x") { const c = customMap.get(m[2]); return c && (c.kind === "image" || c.kind === "audio") && c.file ? [{ name: c.name, nodeId: id, x: c.x, y: c.y }] : []; }
+      return [{ name: m[2], nodeId: id, x: 0, y: 0 }];
+    }),
     [picked, customMap],
   );
   /** Tạo một clip tự do bên cạnh các ảnh đã chọn, prompt có sẵn @Tên của từng ảnh, rồi mở bảng soạn */
@@ -397,7 +403,7 @@ function CanvasInner() {
     if (!pickedRefs.length) return;
     const all = cs.saved.custom;
     const k = all.reduce((m, c) => (c.id.startsWith("V") ? Math.max(m, Number(c.id.slice(1)) || 0) : m), 0) + 1;
-    const pos = pickedRefs.map((c) => getNode(customNodeId(c))?.position ?? { x: c.x, y: c.y });
+    const pos = pickedRefs.map((c) => getNode(c.nodeId)?.position ?? { x: c.x, y: c.y });
     const x = Math.max(...pos.map((p) => p.x)) + DIM.assetW + 90;
     const y = Math.min(...pos.map((p) => p.y));
     const id = `V${k}`;
@@ -405,7 +411,7 @@ function CanvasInner() {
     const tags = pickedRefs.map((c) => `@${c.name}`).join(", ");
     cs.setDraft(id, `Shot 1, 5 s: ${tags}. Mô tả hành động, góc máy và thoại ở đây (viết tiếng Anh).`);
     setTimeout(() => setOpen(id), 60);
-    toast({ title: `Đã tạo ${id} từ ${pickedRefs.length} ảnh`, desc: "Prompt đã có sẵn @Tên của các ảnh. Sửa phần mô tả rồi bấm Tạo clip.", tone: "success" });
+    toast({ title: `Đã tạo ${id} từ ${pickedRefs.length} tài sản`, desc: "Prompt đã có sẵn @Tên của các node đã chọn. Sửa phần mô tả rồi bấm Tạo clip.", tone: "success" });
   };
 
   /** Tạo ảnh khác bằng Seedream từ ảnh của một tài sản hoặc node ảnh (có thể lấy ảnh gốc làm tham chiếu) */
@@ -883,7 +889,7 @@ ${raw}`,
       {pickedRefs.length > 0 && (
         <div className="absolute bottom-[76px] left-1/2 z-30 flex -translate-x-1/2 items-center gap-3 rounded-2xl border border-accent/30 bg-surface/95 px-4 py-2.5 text-[13px] shadow-[0_12px_30px_-14px_rgb(0_0_0/0.6)] backdrop-blur">
           <span>Đã chọn <b className="font-semibold">{pickedRefs.map((c) => c.name).join(", ")}</b></span>
-          <Btn size="sm" variant="primary" icon={Video} onClick={clipFromPicked}>Tạo clip từ ảnh đã chọn</Btn>
+          <Btn size="sm" variant="primary" icon={Video} onClick={clipFromPicked}>Tạo clip từ node đã chọn</Btn>
         </div>
       )}
 

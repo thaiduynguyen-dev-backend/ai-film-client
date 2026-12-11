@@ -115,8 +115,8 @@ function NameEdit({ name }: { name: string }) {
 }
 
 /* ---------- Tài sản ---------- */
-export const AssetNode = memo(function AssetNode({ data }: NodeProps) {
-  return <AssetCard name={(data as { name: string }).name} />;
+export const AssetNode = memo(function AssetNode({ data, selected }: NodeProps) {
+  return <AssetCard name={(data as { name: string }).name} selected={selected} />;
 });
 
 /** Ảnh bạn tự tạo (tải lên hoặc chụp từ video): coi như tài sản ảnh bình thường */
@@ -241,8 +241,8 @@ function AssetCard({ name, selected = false }: { name: string; selected?: boolea
 }
 
 /* ---------- Giọng ---------- */
-export const VoiceNode = memo(function VoiceNode({ data }: NodeProps) {
-  return <VoiceCard name={(data as { name: string }).name} />;
+export const VoiceNode = memo(function VoiceNode({ data, selected }: NodeProps) {
+  return <VoiceCard name={(data as { name: string }).name} selected={selected} />;
 });
 
 export const CAudioNode = memo(function CAudioNode({ data }: NodeProps) {
@@ -251,7 +251,7 @@ export const CAudioNode = memo(function CAudioNode({ data }: NodeProps) {
   return c ? <VoiceCard name={c.name} /> : null;
 });
 
-function VoiceCard({ name }: { name: string }) {
+function VoiceCard({ name, selected = false }: { name: string; selected?: boolean }) {
   const { names, open, related, pickAudio, removeCustom, busy, dropTarget } = useCanvas();
   const dl = useDownload();
   const info = names.get(name);
@@ -264,7 +264,7 @@ function VoiceCard({ name }: { name: string }) {
   const drop = dropTarget === name && !mine;
   return (
     <div
-      className={`relative rounded-xl border bg-surface p-2.5 shadow-[0_1px_2px_rgb(52_34_14/0.08)] transition ${drop ? "scale-[1.04] border-accent ring-4 ring-accent/40" : focus ? "border-accent ring-2 ring-accent/30" : "border-line-strong"} ${dim ? "opacity-35" : ""}`}
+      className={`relative rounded-xl border bg-surface p-2.5 shadow-[0_1px_2px_rgb(52_34_14/0.08)] transition ${drop ? "scale-[1.04] border-accent ring-4 ring-accent/40" : selected ? "border-accent bg-accent/10 ring-2 ring-accent" : focus ? "border-accent ring-2 ring-accent/30" : "border-line-strong"} ${dim ? "opacity-35" : ""}`}
       style={mine ? { width: DIM.assetW + 40 } : { width: DIM.assetW, minHeight: DIM.voiceH }}
     >
       <Handle type="source" position={Position.Right} id="out" className={handleCls} />

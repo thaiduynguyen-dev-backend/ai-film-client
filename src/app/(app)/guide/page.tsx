@@ -15,7 +15,7 @@ const STEPS: Step[] = [
   {
     n: 2, title: "Chạy skill dựng phim để ra file xlsx", where: "Ngoài tool (Claude)", href: "/prepare/script",
     body: <>Đưa kịch bản tập cho skill <b>dung-phim-seedance</b>. Skill viết sẵn danh sách tài sản, prompt ảnh, mô tả giọng và <b>prompt video 12 khối</b> cho từng clip, rồi lưu hết vào một file <b>.xlsx</b>. Tool đọc file này, không tự viết prompt. Mỗi phim chạy skill một lần để ra một file xlsx riêng, phim nào khác kịch bản thì chỉ khác nội dung file, không cần cấu hình hay API key thêm. Ở bước 3, chọn đúng skill đã tạo file ở ô <b>Skill dựng phim</b>; thêm skill mới bằng nút <b>Thêm skill (.skill)</b>.</>,
-    tip: "File .md chỉ cho danh sách tài sản. Muốn có prompt và shot của từng clip thì phải nhập file xlsx của skill.",
+    tip: "File .md nhập được nhân vật, đạo cụ, bối cảnh, giọng và các cảnh, nhưng không có prompt hay shot của clip (muốn có thì nhập xlsx của skill).",
   },
   {
     n: 3, title: "Nhập kịch bản vào tool", where: "Chuẩn bị › Kịch bản", href: "/prepare/script",

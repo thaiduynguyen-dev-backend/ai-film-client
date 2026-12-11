@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 
 /**
  * Cuộc chat với Agent. Lưu ở DB phía server (bảng agent_chats), mở được từ máy khác.
@@ -30,6 +30,8 @@ export type ChatMessage = {
   chips?: string[];
   /** Các hướng premise để chọn */
   premises?: Premise[];
+  /** File Agent đã viết (kịch bản .md), tải về hoặc xem ngay trong chat */
+  files?: { name: string; content: string }[];
   /** Tin của Agent: token và tiền của lượt gọi */
   inTok?: number;
   outTok?: number;
@@ -43,6 +45,8 @@ export type Chat = {
   ratio: "9:16" | "16:9";
   /** `nhà_cung_cấp:mã_model`; rỗng là chạy mô phỏng */
   model: string;
+  /** Skill nạp cho Agent; rỗng là không dùng skill */
+  skill: string;
   createdAt: number;
   updatedAt: number;
   messages: ChatMessage[];
@@ -98,8 +102,8 @@ export async function loadChat(id: string) {
 }
 
 /** Tạo cuộc chat từ ý tưởng, Agent trả lời tin đầu rồi mới xong. Trả về mã để chuyển trang; lỗi thì ném ra. */
-export async function createChat(idea: string, ratio: Chat["ratio"], model?: string): Promise<string> {
-  const c = fromRaw(await api<Raw>("/chats", { method: "POST", body: JSON.stringify({ idea, ratio, model }) }));
+export async function createChat(idea: string, ratio: Chat["ratio"], opts: { mock?: boolean; skill?: string } = {}): Promise<string> {
+  const c = fromRaw(await api<Raw>("/chats", { method: "POST", body: JSON.stringify({ idea, ratio, mock: !!opts.mock, ...(opts.skill !== undefined ? { skill: opts.skill } : {}) }) }));
   upsert(c);
   return c.id;
 }
@@ -117,7 +121,7 @@ export async function sendMessage(id: string, text: string): Promise<void> {
 }
 
 /** Sửa khâu, trần chi tiêu, dừng khẩn cấp, tên. Giao diện đổi ngay, server cập nhật sau. */
-export async function patchChat(id: string, p: Partial<Pick<Chat, "stages" | "budget" | "paused" | "title" | "model">>): Promise<void> {
+export async function patchChat(id: string, p: Partial<Pick<Chat, "stages" | "budget" | "paused" | "title" | "model" | "skill">>): Promise<void> {
   const before = state.byId[id];
   if (before) upsert({ ...before, ...p });
   try {
@@ -152,6 +156,25 @@ export function useChat(id: string): { chat: Chat | null; loading: boolean; erro
   const full = !!chat && chat.messages.length >= chat.messageCount;
   useEffect(() => { if (!full) void loadChat(id); }, [id, full]);
   return { chat, loading: !chat && !s.error, error: s.error };
+}
+
+export type ChatModel = { id: string; label: string; priceIn: number; priceOut: number };
+
+/** Model Claude đã có khóa để chọn cho chat, và model mặc định (Haiku nếu có, không thì rẻ nhất). Rỗng nếu server chưa có khóa: chỉ chạy thử được. */
+export type ChatSkill = { id: string; label: string };
+export function useChatModels(): { models: ChatModel[]; skills: ChatSkill[]; model: string; loaded: boolean } {
+  const [s, setS] = useState<{ models: ChatModel[]; skills: ChatSkill[]; model: string; loaded: boolean }>({ models: [], skills: [], model: "", loaded: false });
+  useEffect(() => {
+    let alive = true;
+    fetch("/api/agent/status").then((r) => (r.ok ? r.json() : null)).then((d: { models?: { id: string; model: string; provider: string; ready: boolean; priceIn: number; priceOut: number }[]; skills?: ChatSkill[] } | null) => {
+      if (!alive) return;
+      const ready = (d?.models ?? []).filter((m) => m.provider === "anthropic" && m.ready).sort((a, b) => a.priceOut - b.priceOut);
+      const models = ready.map((m) => ({ id: m.id, label: m.model.replace(/^claude-/, "").replace(/-(\d)-(\d)$/, " $1.$2").replace(/^./, (c) => c.toUpperCase()), priceIn: m.priceIn, priceOut: m.priceOut }));
+      setS({ models, skills: d?.skills ?? [], model: (models.find((m) => /haiku/i.test(m.id)) ?? models[0])?.id ?? "", loaded: true });
+    }).catch(() => alive && setS({ models: [], skills: [], model: "", loaded: true }));
+    return () => { alive = false; };
+  }, []);
+  return s;
 }
 
 /** Khâu đang đứng: khâu đầu tiên chưa xong. */

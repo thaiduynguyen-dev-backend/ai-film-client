@@ -9,7 +9,7 @@ import {
 import { Badge, Btn, Card, Page, PageHeader, Poster } from "@/components/ui";
 import { useToast } from "@/components/Toast";
 import { useConfirm } from "@/components/ConfirmDialog";
-import { importScript, useImportedScript, useSkills, type ImportRequest } from "@/lib/scriptImport";
+import { NO_SKILL, importScript, useImportedScript, useSkills, type ImportRequest } from "@/lib/scriptImport";
 import { useWorkspace } from "@/lib/workspace";
 import { useAssetUrl } from "@/lib/assetImages";
 
@@ -127,6 +127,7 @@ export default function Script() {
         actions={
           <>
             <Btn variant="primary" icon={busy === "xlsx" ? Loader2 : FileUp} disabled={!!busy} onClick={() => xlsxInput.current?.click()}>{busy === "xlsx" ? "Đang đọc…" : "Nhập xlsx"}</Btn>
+            <Btn icon={busy === "kbtap" ? Loader2 : FileText} disabled={!!busy} onClick={() => mdInput.current?.click()}>{busy === "kbtap" ? "Đang đọc…" : "Nhập .md"}</Btn>
             <input ref={mdInput} type="file" accept=".md,.txt,text/markdown,text/plain" hidden onChange={onFile("kbtap")} />
             <input ref={xlsxInput} type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden onChange={onFile("xlsx")} />
           </>
@@ -138,15 +139,16 @@ export default function Script() {
         <select
           value={skills.skill}
           onChange={(e) => skills.pick(e.target.value)}
-          disabled={!!busy || !skills.list.length}
+          disabled={!!busy}
           aria-label="Chọn skill dựng phim"
           className="h-8 rounded-lg border border-line-strong bg-surface px-2 text-[13px] text-fg outline-none focus:border-accent"
         >
           {skills.list.map((s) => <option key={s.id} value={s.id}>{s.name}{s.version && !s.name.includes(s.version.replace("ver ", "")) ? ` (${s.version})` : ""}</option>)}
+          <option value={NO_SKILL}>Không kiểm theo skill</option>
         </select>
         <button onClick={() => skillInput.current?.click()} disabled={!!busy} className="inline-flex h-8 items-center gap-1 rounded-lg px-2.5 text-[12.5px] text-muted transition hover:bg-black/5 hover:text-accent"><Plus size={13} /> Thêm skill (.skill)</button>
         <input ref={skillInput} type="file" accept=".skill,.zip" hidden onChange={addSkill} />
-        <span className="text-[12px] text-subtle">Mỗi dự án nhớ skill riêng. File xlsx phải do đúng skill này tạo ra.</span>
+        <span className="text-[12px] text-subtle">{skills.skill === NO_SKILL ? "Chỉ đọc file, không chạy bộ kiểm prompt của skill nên sẽ không có cảnh báo lỗi E. Dùng khi file không khớp skill." : "Mỗi dự án nhớ skill riêng. File xlsx phải do đúng skill này tạo ra."}</span>
       </div>
 
       {error && (
@@ -183,8 +185,12 @@ export default function Script() {
           <p className="mt-2 max-w-[520px] text-[14px] text-muted">
             Nhập file xlsx do skill dựng phim ver 35 xuất (có tab <span className="font-mono text-[12.5px]">Prompt video T{"{N}"}</span>). Tool đọc prompt từng clip, ảnh và giọng, kiểm bằng bộ kiểm của skill, rồi liệt kê tài sản cần ảnh và các lỗi cần sửa.
           </p>
+          <p className="mt-2 max-w-[520px] text-[13px] text-subtle">
+            File <b>.md</b> (ví dụ kịch bản do Agent viết) cũng nhập được: tool đọc nhân vật, đạo cụ, bối cảnh, giọng và các cảnh (tiêu đề <span className="font-mono text-[12px]">Cảnh N</span>). File .md không có prompt clip và không qua bộ kiểm của skill; tạo clip ở Canvas.
+          </p>
           <div className="mt-6 flex flex-wrap justify-center gap-2.5">
             <Btn variant="primary" icon={FileUp} disabled={!!busy} onClick={() => xlsxInput.current?.click()}>Nhập xlsx</Btn>
+            <Btn icon={FileText} disabled={!!busy} onClick={() => mdInput.current?.click()}>Nhập .md</Btn>
           </div>
         </div>
       )}

@@ -217,7 +217,8 @@ function buildBase(clips: Clip[], assets: Asset[], voices: Voice[], saved: Canva
 
   const cx = assetsW + 230;
   const clipsH = Math.max(1, clips.length) * (clipH + clipGap) - clipGap;
-  out.unshift({
+  // Tập chưa có clip nào thì không dựng khung Clip rỗng (clip tự tạo nằm ngoài khung)
+  if (clips.length) out.unshift({
     id: "f:clips", type: "frame", position: { x: cx - 22, y: -58 }, data: { label: `Clip · ${title}` },
     style: { width: clipW + 44, height: clipsH + 82 }, draggable: false, selectable: false, focusable: false, zIndex: -1,
   });
