@@ -3,7 +3,7 @@
 import "@xyflow/react/dist/style.css";
 import "@/components/canvas/canvas.css";
 import { Background, BackgroundVariant, Controls, MiniMap, ReactFlow, ReactFlowProvider, useNodesState, useReactFlow, type Connection, type Edge, type Node, type Viewport } from "@xyflow/react";
-import { Camera, Check, CircleHelp, Download, History as HistoryIcon, Replace, Scissors, SkipForward, Film, ImageIcon, LayoutGrid, Music, Play, Plus, Search, Type, Video, Waypoints, X } from "lucide-react";
+import { Camera, Check, CircleHelp, Download, History as HistoryIcon, Images, Replace, Scissors, SkipForward, Film, ImageIcon, LayoutGrid, Music, Play, Plus, Search, Type, Video, Waypoints, X } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import VideoEditor from "@/components/canvas/VideoEditor";
@@ -49,10 +49,43 @@ type FlowProps = {
   onNodeMenu: (e: React.MouseEvent, n: Node) => void;
   viewport: Viewport | undefined;
   onView: (v: Viewport) => void;
+  /** Đang kéo ảnh hoặc audio ngang qua tài sản (hoặc giọng) tên này; null khi rời đi */
+  onHover: (name: string | null) => void;
+  /** Thả ảnh/audio lên tài sản (hoặc giọng): gán file đó cho tài sản */
+  onDropOn: (nodeId: string, targetName: string) => void;
+  /** Danh sách node đang chọn đổi */
+  onSelect: (ids: string[]) => void;
 };
 
-function Flow({ initialNodes, edges, onOpen, onClose, onPersist, onConnect, onEdgesDelete, onNodesDelete, validate, onPaneMenu, onNodeMenu, viewport, onView }: FlowProps) {
-  const [nodes, , onNodesChange] = useNodesState(initialNodes);
+/** Điểm con trỏ của sự kiện kéo (chuột hoặc cảm ứng). */
+const pointOf = (e: MouseEvent | TouchEvent | React.MouseEvent | React.TouchEvent) => {
+  const t = "touches" in e ? (e.touches[0] ?? e.changedTouches[0]) : e;
+  return { x: t.clientX, y: t.clientY };
+};
+
+function Flow({ initialNodes, edges, onOpen, onClose, onPersist, onConnect, onEdgesDelete, onNodesDelete, validate, onPaneMenu, onNodeMenu, viewport, onView, onHover, onDropOn, onSelect }: FlowProps) {
+  const [nodes, setNodes, onNodesChange] = useNodesState(initialNodes);
+  const { getNode } = useReactFlow();
+  const startPos = useRef<Record<string, { x: number; y: number }>>({});
+  const hovered = useRef<string | null>(null);
+
+  /**
+   * Tài sản hoặc giọng nằm dưới con trỏ khi đang kéo một node ảnh (hoặc audio) tự thêm. Ảnh thả lên tài sản, audio thả lên giọng.
+   * Dò theo con trỏ (không theo khung chồng nhau) để thả vào đâu là gán vào đó, không nhầm sang node bên cạnh.
+   */
+  const dropTargetOf = (e: MouseEvent | TouchEvent, dragged: Node) => {
+    const want = dragged.type === "cimage" ? "asset" : dragged.type === "caudio" ? "voice" : null;
+    if (!want) return null;
+    const p = pointOf(e);
+    for (const el of document.elementsFromPoint(p.x, p.y)) {
+      const id = (el.closest(".react-flow__node") as HTMLElement | null)?.dataset.id;
+      if (!id || id === dragged.id) continue;
+      const n = getNode(id);
+      if (n?.type === want) return { id, name: (n.data as { name: string }).name };
+    }
+    return null;
+  };
+  const setHover = (name: string | null) => { if (hovered.current !== name) { hovered.current = name; onHover(name); } };
   // Góc nhìn đầu tiên: khung tài sản và hai clip đầu, đủ lớn để đọc được chữ (nhìn cả tập thì dùng nút "Vừa khung")
   const first = initialNodes.filter((n) => n.id === "f:assets" || n.type === "clip").slice(0, 3).map((n) => ({ id: n.id }));
   return (
@@ -62,7 +95,22 @@ function Flow({ initialNodes, edges, onOpen, onClose, onPersist, onConnect, onEd
       edges={edges}
       nodeTypes={nodeTypes}
       onNodesChange={onNodesChange}
-      onNodeDragStop={(_, __, all) => onPersist(Object.fromEntries(all.filter((n) => n.type !== "frame" && n.type !== "lane").map((n) => [n.id, n.position])))}
+      onNodeDragStart={(_, n) => { startPos.current[n.id] = { ...n.position }; }}
+      onNodeDrag={(e, n) => setHover(dropTargetOf(e, n)?.name ?? null)}
+      onNodeDragStop={(e, node, all) => {
+        const hit = dropTargetOf(e, node);
+        setHover(null);
+        const keep = all.filter((n) => n.type !== "frame" && n.type !== "lane" && !(hit && n.id === node.id));
+        if (hit) {
+          // Thả lên tài sản: gán file, rồi đưa node ảnh về chỗ cũ (không để nó đè lên tài sản)
+          const back = startPos.current[node.id];
+          if (back) setNodes((ns) => ns.map((n) => (n.id === node.id ? { ...n, position: back } : n)));
+          onDropOn(node.id, hit.name);
+        }
+        onPersist(Object.fromEntries(keep.map((n) => [n.id, n.position])));
+      }}
+      onSelectionChange={({ nodes: sel }) => onSelect(sel.map((n) => n.id))}
+      multiSelectionKeyCode={["Shift", "Meta", "Control"]}
       onNodeClick={(_, n) => { if (n.type === "clip") onOpen((n.data as { id: string }).id); }}
       onPaneClick={onClose}
       onPaneContextMenu={onPaneMenu}
@@ -120,6 +168,12 @@ function CanvasInner() {
   const audioRef = useRef<HTMLInputElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const target = useRef("");
+  const manyRef = useRef<HTMLInputElement>(null);
+  const manyAt = useRef({ x: 0, y: 0 });
+  /** Đang kéo file từ máy vào canvas */
+  const [dragging, setDragging] = useState(false);
+  /** Tài sản hoặc giọng sẽ nhận ảnh/audio đang kéo */
+  const [dropName, setDropName] = useState<string | null>(null);
   const [addOpen, setAddOpen] = useState(false);
   const [menu, setMenu] = useState<{ x: number; y: number; at: { x: number; y: number }; clip?: string } | null>(null);
   const [shoot, setShoot] = useState<{ clip: string; url: string } | null>(null);
@@ -179,13 +233,10 @@ function CanvasInner() {
   }, [trialOpen]);
 
   const pickImage = useCallback((name: string) => { target.current = name; fileRef.current?.click(); }, []);
-  const onFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const f = e.target.files?.[0];
-    e.target.value = "";
-    const name = target.current;
-    if (!f || !name) return;
+  /** Tải một ảnh lên làm ảnh của tài sản (hoặc ảnh tự thêm) tên `name`. Trả về true nếu xong. */
+  const putAssetImage = async (name: string, f: File): Promise<boolean> => {
     const why = await checkImage(f);
-    if (why) { toast({ title: "Ảnh chưa dùng được", desc: why, tone: "error" }); return; }
+    if (why) { toast({ title: "Ảnh chưa dùng được", desc: `${f.name}: ${why}`, tone: "error" }); return false; }
     setBusy(name);
     try {
       const r = await uploadAssetImage(project.id, name, f);
@@ -199,24 +250,31 @@ function CanvasInner() {
         setAssetStatus([origOf(name)], "Đã duyệt");
         toast({ title: `Đã tải ảnh cho ${name}`, desc: "Ảnh đã được duyệt, dùng được ngay cho clip.", tone: "success" });
       }
+      return true;
     } catch (err) {
       toast({ title: "Không tải được ảnh", desc: err instanceof Error ? err.message : "Lỗi không rõ", tone: "error" });
+      return false;
     } finally {
       setBusy(null);
     }
+  };
+  const onFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const f = e.target.files?.[0];
+    e.target.value = "";
+    const name = target.current;
+    if (!f || !name) return;
+    await putAssetImage(name, f);
   };
 
   const approve = useCallback((name: string) => setAssetStatus([origOf(name)], "Đã duyệt"), [setAssetStatus, origOf]);
 
   const pickAudio = useCallback((name: string) => { target.current = name; audioRef.current?.click(); }, []);
-  const onAudio = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const f = e.target.files?.[0];
-    e.target.value = "";
-    const name = target.current;
+  /** Tải một file audio lên làm giọng tên `name` (giọng của kịch bản hoặc audio tự thêm). */
+  const putVoiceFile = async (name: string, f: File): Promise<boolean> => {
     const mine = names.get(name)?.custom;
-    if (!f || (!mine && !names.get(name)?.voice)) return;
+    if (!mine && !names.get(name)?.voice) return false;
     const why = checkAudio(f);
-    if (why) { toast({ title: "Audio chưa dùng được", desc: why, tone: "error" }); return; }
+    if (why) { toast({ title: "Audio chưa dùng được", desc: `${f.name}: ${why}`, tone: "error" }); return false; }
     setBusy(name);
     try {
       const r = await uploadAssetAudio(project.id, name, f);
@@ -224,12 +282,128 @@ function CanvasInner() {
       if (mine) cs.updateCustom(mine.id, { file: { key: r.key, fileName: f.name } });
       else setVoiceFile(origOf(name), { key: r.key, fileName: f.name });
       toast({ title: `Đã tải audio cho ${name}`, desc: "Nối vào clip hoặc gõ @" + name + " trong prompt.", tone: "success" });
+      return true;
     } catch (err) {
       toast({ title: "Không tải được audio", desc: err instanceof Error ? err.message : "Lỗi không rõ", tone: "error" });
+      return false;
     } finally {
       setBusy(null);
     }
   };
+  const onAudio = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const f = e.target.files?.[0];
+    e.target.value = "";
+    const name = target.current;
+    if (!f || !name) return;
+    await putVoiceFile(name, f);
+  };
+
+  // ----- Nhập nhiều file, kéo thả từ máy vào canvas, kéo ảnh vào tài sản -----
+  /** Tên tài sản/giọng ở node nằm dưới điểm (x, y) trên màn hình; chỉ tài sản và giọng của kịch bản, không tính node tự thêm. */
+  const nameAt = (x: number, y: number): { name: string; kind: "asset" | "voice" } | null => {
+    for (const el of document.elementsFromPoint(x, y)) {
+      const id = (el.closest(".react-flow__node") as HTMLElement | null)?.dataset.id;
+      const n = id ? getNode(id) : undefined;
+      if (n?.type === "asset" || n?.type === "voice") return { name: (n.data as { name: string }).name, kind: n.type };
+    }
+    return null;
+  };
+
+  /**
+   * Nhập nhiều file vào canvas: mỗi ảnh thành một node ảnh, mỗi audio thành một node âm thanh, xếp lưới từ điểm `at`.
+   * Nếu thả đúng lên một tài sản (hoặc giọng) và chỉ có một file hợp loại thì gán thẳng cho tài sản đó.
+   */
+  const importFiles = async (files: File[], at: { x: number; y: number }, hit?: { name: string; kind: "asset" | "voice" } | null) => {
+    const imgs = files.filter((f) => f.type.startsWith("image/"));
+    const auds = files.filter((f) => /^audio\//.test(f.type) || /\.(mp3|wav)$/i.test(f.name));
+    const skipped = files.length - imgs.length - auds.length;
+    if (files.length > 24) { toast({ title: "Nhiều file quá", desc: "Mỗi lần nhập tối đa 24 file. Chia làm nhiều lần.", tone: "error" }); return; }
+    if (!imgs.length && !auds.length) { toast({ title: "Không có file dùng được", desc: "Chỉ nhận ảnh PNG, JPG, WEBP và audio MP3, WAV.", tone: "error" }); return; }
+    if (hit && files.length === 1) {
+      if (hit.kind === "asset" && imgs.length) { await putAssetImage(hit.name, imgs[0]); return; }
+      if (hit.kind === "voice" && auds.length) { await putVoiceFile(hit.name, auds[0]); return; }
+    }
+    const used = new Set(names.keys());
+    const nextId = (p: string, extra: number) => cs.saved.custom.reduce((m, c) => (c.id.startsWith(p) ? Math.max(m, Number(c.id.slice(p.length)) || 0) : m), 0) + extra;
+    const fresh = (base: string) => { let i = 1; while (used.has(`${base}${i}`)) i++; used.add(`${base}${i}`); return `${base}${i}`; };
+    const { assetW, assetH } = DIM;
+    let ok = 0, bad = 0, ni = 0, na = 0;
+    const total = imgs.length + auds.length;
+    setBusy("import");
+    try {
+      for (const f of [...imgs, ...auds]) {
+        const isImg = f.type.startsWith("image/");
+        const k = ok + bad;
+        const x = at.x + (k % 4) * (assetW + 24), y = at.y + Math.floor(k / 4) * (assetH + 24);
+        const name = fresh(isImg ? "Img" : "Audio");
+        try {
+          if (isImg) {
+            const why = await checkImage(f);
+            if (why) throw new Error(why);
+            const r = await uploadAssetImage(project.id, name, f);
+            cs.addCustom({ id: `i${nextId("i", ++ni)}`, kind: "image", name, x, y, file: { key: r.key, fileName: f.name } });
+          } else {
+            const why = checkAudio(f);
+            if (why) throw new Error(why);
+            const r = await uploadAssetAudio(project.id, name, f);
+            cs.addCustom({ id: `a${nextId("a", ++na)}`, kind: "audio", name, x, y, file: { key: r.key, fileName: f.name } });
+          }
+          ok++;
+        } catch (err) {
+          bad++;
+          used.delete(name);
+          toast({ title: `Không nhập được ${f.name}`, desc: err instanceof Error ? err.message : "Lỗi không rõ", tone: "error" });
+        }
+      }
+    } finally {
+      setBusy(null);
+    }
+    if (ok) toast({ title: `Đã nhập ${ok}/${total} file vào canvas`, desc: `Mỗi file là một node tên Img1, Img2… (đổi tên bằng bút trên node). Kéo ảnh thả lên một tài sản để gán làm ảnh của tài sản đó.${skipped ? ` Bỏ qua ${skipped} file không phải ảnh hoặc audio.` : ""}`, tone: "success" });
+  };
+
+  /** Bạn kéo node ảnh (hoặc audio) tự thêm thả lên một tài sản (hoặc giọng): gán file đó cho tài sản. */
+  const dropOn = async (nodeId: string, targetName: string) => {
+    const cid = nodeId.startsWith("x:") ? nodeId.slice(2) : "";
+    const c = cs.saved.custom.find((x) => x.id === cid);
+    if (!c) return;
+    const info = names.get(targetName);
+    if (!c.file) { toast({ title: `${c.name} chưa có file`, desc: "Tải ảnh lên node này trước rồi mới gán được.", tone: "error" }); return; }
+    if (c.kind === "image" && info?.kind === "asset") {
+      if (info.asset?.image && !(await ask({ title: `Thay ảnh của ${targetName}?`, desc: `${targetName} đang có ảnh. Ảnh ${c.name} sẽ thay vào, ảnh cũ không còn dùng cho tài sản này.`, tone: "warn", confirmLabel: "Thay ảnh" }))) return;
+      setAssetImage(origOf(targetName), c.file);
+      setAssetStatus([origOf(targetName)], "Đã duyệt");
+      toast({ title: `Đã gán ${c.name} làm ảnh của ${targetName}`, desc: `Ảnh đã duyệt, dùng được ngay cho clip. Node ${c.name} vẫn còn trên canvas, xóa nếu không cần.`, tone: "success" });
+    } else if (c.kind === "audio" && info?.kind === "voice") {
+      setVoiceFile(origOf(targetName), c.file);
+      toast({ title: `Đã gán ${c.name} làm giọng của ${targetName}`, desc: `Node ${c.name} vẫn còn trên canvas, xóa nếu không cần.`, tone: "success" });
+    } else {
+      toast({ title: "Không gán được", desc: c.kind === "image" ? "Ảnh chỉ thả được lên tài sản (nhân vật, địa điểm, đạo cụ…)." : "Audio chỉ thả được lên giọng.", tone: "error" });
+    }
+  };
+
+  /** Các ảnh/audio tự thêm đang được chọn (kéo khung hoặc giữ Shift rồi bấm) */
+  const [picked, setPicked] = useState<string[]>([]);
+  const pickedRefs = useMemo(
+    () => picked.flatMap((id) => { const c = id.startsWith("x:") ? customMap.get(id.slice(2)) : undefined; return c && (c.kind === "image" || c.kind === "audio") && c.file ? [c] : []; }),
+    [picked, customMap],
+  );
+  /** Tạo một clip tự do bên cạnh các ảnh đã chọn, prompt có sẵn @Tên của từng ảnh, rồi mở bảng soạn */
+  const clipFromPicked = () => {
+    if (!pickedRefs.length) return;
+    const all = cs.saved.custom;
+    const k = all.reduce((m, c) => (c.id.startsWith("V") ? Math.max(m, Number(c.id.slice(1)) || 0) : m), 0) + 1;
+    const pos = pickedRefs.map((c) => getNode(customNodeId(c))?.position ?? { x: c.x, y: c.y });
+    const x = Math.max(...pos.map((p) => p.x)) + DIM.assetW + 90;
+    const y = Math.min(...pos.map((p) => p.y));
+    const id = `V${k}`;
+    cs.addCustom({ id, kind: "video", name: id, x, y });
+    const tags = pickedRefs.map((c) => `@${c.name}`).join(", ");
+    cs.setDraft(id, `Shot 1, 5 s: ${tags}. Mô tả hành động, góc máy và thoại ở đây (viết tiếng Anh).`);
+    setTimeout(() => setOpen(id), 60);
+    toast({ title: `Đã tạo ${id} từ ${pickedRefs.length} ảnh`, desc: "Prompt đã có sẵn @Tên của các ảnh. Sửa phần mô tả rồi bấm Tạo clip.", tone: "success" });
+  };
+
+  const pickMany = (at: { x: number; y: number }) => { manyAt.current = at; setMenu(null); manyRef.current?.click(); };
 
   /** Đổi tên tham chiếu. Trả về lý do nếu không đổi được. */
   const rename = useCallback((name: string, next: string): string | null => {
@@ -518,6 +692,7 @@ ${raw}`,
     custom: customMap, pickAudio, rename,
     setText: (id, text) => cs.updateCustom(id, { text }),
     removeCustom: (id) => { cs.removeCustom(id); runs.clear(id); setOpen((o) => (o === id ? null : o)); },
+    dropTarget: dropName,
   };
   const approved = ep.assets.filter((a) => a.status === "Đã duyệt").length;
   const ready = scriptViews.filter((v) => v.ready).length;
@@ -526,9 +701,8 @@ ${raw}`,
   const totalSec = ep.clips.reduce((a, c) => a + c.dur, 0);
   const nextV = ((versions[open ?? ""] ?? []).slice(-1)[0]?.v ?? 0) + 1;
 
-  if (ep.clips.length === 0) {
-    return <div className="grid h-full place-items-center text-sm text-muted">Tập này chưa có clip nào.</div>;
-  }
+  /** Canvas trống: chưa có kịch bản nhập, chưa có node nào. Vẫn dùng được, ném ảnh vào rồi tạo clip từ ảnh. */
+  const blank = ep.clips.length === 0 && ep.assets.length === 0 && ep.voices.length === 0 && cs.saved.custom.length === 0;
 
   return (
     <div className="relative h-full overflow-hidden">
@@ -537,8 +711,8 @@ ${raw}`,
         <div className="pointer-events-auto flex items-center gap-3 rounded-2xl border border-line bg-surface/90 px-3.5 py-2 shadow-[0_8px_24px_-14px_rgb(0_0_0/0.6)] backdrop-blur">
           <span className="grid h-8 w-8 place-items-center rounded-lg bg-accent text-accent-ink"><Waypoints size={16} /></span>
           <div className="leading-tight">
-            <h1 className="text-[14px] font-semibold">Canvas · Tập {ep.tap}</h1>
-            <p className="text-[11.5px] text-muted"><b className="font-semibold text-fg">{approved}</b>/{ep.assets.length} ảnh đã duyệt · <b className="font-semibold text-fg">{ready}</b>/{scriptViews.length} clip sẵn sàng</p>
+            <h1 className="text-[14px] font-semibold">{ep.clips.length === 0 && ep.tap == null ? "Canvas tự do" : `Canvas · Tập ${ep.tap}`}</h1>
+            <p className="text-[11.5px] text-muted">{ep.clips.length === 0 ? `${cs.saved.custom.length} node tự thêm` : <><b className="font-semibold text-fg">{approved}</b>/{ep.assets.length} ảnh đã duyệt · <b className="font-semibold text-fg">{ready}</b>/{scriptViews.length} clip sẵn sàng</>}</p>
           </div>
         </div>
         <div className="pointer-events-auto flex flex-wrap items-center gap-2 rounded-2xl border border-line bg-surface/90 px-2.5 py-2 shadow-[0_8px_24px_-14px_rgb(0_0_0/0.6)] backdrop-blur">
@@ -595,6 +769,29 @@ ${raw}`,
         </div>
       )}
 
+      {/* Canvas trống: không cần kịch bản, ném ảnh vào rồi chọn ảnh để tạo clip */}
+      {blank && !dragging && (
+        <div className="pointer-events-none absolute inset-0 z-10 grid place-items-center px-6">
+          <div className="max-w-[460px] text-center">
+            <span className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-accent/15 text-accent"><Images size={26} /></span>
+            <h2 className="mt-4 text-[17px] font-semibold">Canvas trống, bắt đầu từ ảnh</h2>
+            <p className="mt-1.5 text-[13px] leading-relaxed text-muted">Kéo cả đống ảnh hoặc audio từ máy thả vào đây (hoặc bấm + rồi chọn &quot;Nhập nhiều ảnh, audio&quot;). Đổi tên từng ảnh bằng bút (ví dụ Lina, Bakery), giữ Shift rồi chọn các ảnh muốn dùng và bấm &quot;Tạo clip từ ảnh đã chọn&quot;: prompt sẽ hiện sẵn với @Tên. Không cần file kịch bản.</p>
+            <div className="pointer-events-auto mt-4 flex justify-center gap-2">
+              <Btn variant="primary" icon={Images} onClick={() => { const r = wrapRef.current?.getBoundingClientRect(); if (r) pickMany(screenToFlowPosition({ x: r.left + r.width / 2, y: r.top + r.height / 2 })); }}>Nhập nhiều ảnh, audio…</Btn>
+              <Btn icon={Video} onClick={() => addAtCenter("video")}>Tạo clip trống</Btn>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Đã chọn ảnh: tạo clip từ chúng */}
+      {pickedRefs.length > 0 && (
+        <div className="absolute bottom-[76px] left-1/2 z-30 flex -translate-x-1/2 items-center gap-3 rounded-2xl border border-accent/30 bg-surface/95 px-4 py-2.5 text-[13px] shadow-[0_12px_30px_-14px_rgb(0_0_0/0.6)] backdrop-blur">
+          <span>Đã chọn <b className="font-semibold">{pickedRefs.map((c) => c.name).join(", ")}</b></span>
+          <Btn size="sm" variant="primary" icon={Video} onClick={clipFromPicked}>Tạo clip từ ảnh đã chọn</Btn>
+        </div>
+      )}
+
       {/* Thanh công cụ giữa dưới, như Toonflow: thêm node, tìm, trợ giúp */}
       <div className="absolute bottom-4 left-1/2 z-30 -translate-x-1/2">
         {addOpen && (
@@ -603,16 +800,46 @@ ${raw}`,
             {([["text", Type, "Văn bản"], ["image", ImageIcon, "Hình ảnh"], ["video", Video, "Video"], ["audio", Music, "Âm thanh"]] as const).map(([k, Ic, label]) => (
               <button key={k} role="menuitem" onClick={() => { addAtCenter(k); setAddOpen(false); }} className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[13.5px] hover:bg-surface-3"><Ic size={15} className="text-muted" />{label}</button>
             ))}
+            <div className="my-1 border-t border-line" />
+            <button role="menuitem" onClick={() => { const r = wrapRef.current?.getBoundingClientRect(); if (r) pickMany(screenToFlowPosition({ x: r.left + r.width / 2, y: r.top + r.height / 2 })); setAddOpen(false); }} className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[13.5px] hover:bg-surface-3"><Images size={15} className="text-muted" />Nhập nhiều ảnh, audio…</button>
           </div>
         )}
         <div className="flex items-center gap-1 rounded-2xl border border-line bg-surface/95 p-1.5 shadow-[0_12px_30px_-14px_rgb(0_0_0/0.7)] backdrop-blur">
           <button onClick={() => setAddOpen((o) => !o)} aria-label="Thêm node" aria-expanded={addOpen} title="Thêm node" className={`grid h-9 w-9 place-items-center rounded-xl transition ${addOpen ? "bg-accent text-accent-ink" : "bg-surface-3 text-fg hover:bg-accent hover:text-accent-ink"}`}><Plus size={19} /></button>
           <button onClick={() => window.dispatchEvent(new Event("open-palette"))} aria-label="Tìm" title="Tìm trang, thao tác (Ctrl K)" className="grid h-9 w-9 place-items-center rounded-xl text-muted transition hover:bg-surface-3 hover:text-fg"><Search size={17} /></button>
-          <button onClick={() => void ask({ title: "Cách dùng canvas", desc: "Kéo thả để sắp xếp node. Nối tài sản vào clip bằng cách kéo từ chấm bên phải tài sản sang clip, hoặc gõ @Tên trong mô tả clip. Đường nối xanh liền là ảnh đã duyệt, nét đứt là chưa duyệt hoặc chưa có ảnh. Chuột phải vào khoảng trống để thêm node, chuột phải vào clip đã xong để chụp khung hình. Bấm vào clip để mở bảng soạn prompt và tạo clip. Mỗi video clip có nút tải xuống.", tone: "info", single: true, confirmLabel: "Đã hiểu" })} aria-label="Trợ giúp" title="Cách dùng canvas" className="grid h-9 w-9 place-items-center rounded-xl text-muted transition hover:bg-surface-3 hover:text-fg"><CircleHelp size={17} /></button>
+          <button onClick={() => void ask({ title: "Cách dùng canvas", desc: "Kéo thả để sắp xếp node. Nối tài sản vào clip bằng cách kéo từ chấm bên phải tài sản sang clip, hoặc gõ @Tên trong mô tả clip. Đường nối xanh liền là ảnh đã duyệt, nét đứt là chưa duyệt hoặc chưa có ảnh. Chuột phải vào khoảng trống để thêm node hoặc nhập nhiều ảnh cùng lúc. Kéo ảnh từ máy thả vào canvas để tạo node, thả thẳng lên một tài sản để gán ảnh cho nó; hoặc kéo node ảnh đã có thả lên tài sản (audio thả lên giọng).  chuột phải vào clip đã xong để chụp khung hình. Bấm vào clip để mở bảng soạn prompt và tạo clip. Mỗi video clip có nút tải xuống.", tone: "info", single: true, confirmLabel: "Đã hiểu" })} aria-label="Trợ giúp" title="Cách dùng canvas" className="grid h-9 w-9 place-items-center rounded-xl text-muted transition hover:bg-surface-3 hover:text-fg"><CircleHelp size={17} /></button>
         </div>
       </div>
 
-      <div ref={wrapRef} className="absolute inset-0" onClick={() => { if (menu) setMenu(null); if (addOpen) setAddOpen(false); }}>
+      <div
+        ref={wrapRef}
+        className="absolute inset-0"
+        onClick={() => { if (menu) setMenu(null); if (addOpen) setAddOpen(false); }}
+        onDragOver={(e) => {
+          if (!e.dataTransfer.types.includes("Files")) return;
+          e.preventDefault();
+          e.dataTransfer.dropEffect = "copy";
+          setDragging(true);
+          const h = nameAt(e.clientX, e.clientY);
+          setDropName((cur) => (cur === (h?.name ?? null) ? cur : h?.name ?? null));
+        }}
+        onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as globalThis.Node | null)) { setDragging(false); setDropName(null); } }}
+        onDrop={(e) => {
+          if (!e.dataTransfer.files.length) return;
+          e.preventDefault();
+          setDragging(false);
+          setDropName(null);
+          void importFiles(Array.from(e.dataTransfer.files), screenToFlowPosition({ x: e.clientX, y: e.clientY }), nameAt(e.clientX, e.clientY));
+        }}
+      >
+        {dragging && (
+          <div className="pointer-events-none absolute inset-3 z-30 grid place-items-center rounded-3xl border-2 border-dashed border-accent/70 bg-accent/5 backdrop-blur-[1px]">
+            <div className="rounded-2xl border border-line-strong bg-surface/95 px-5 py-3 text-center shadow-lg">
+              <div className="flex items-center justify-center gap-2 text-[14px] font-semibold"><Images size={17} className="text-accent" /> Thả ảnh hoặc audio vào đây</div>
+              <p className="mt-0.5 text-[12px] text-muted">Thả vào khoảng trống để tạo node. Thả lên một tài sản để gán ảnh cho tài sản đó.</p>
+            </div>
+          </div>
+        )}
         <CanvasCtx.Provider value={ctx}>
           <Flow
             key={structure}
@@ -629,6 +856,9 @@ ${raw}`,
             onNodeMenu={onNodeMenu}
             viewport={vp?.ep === episode ? vp.v : undefined}
             onView={(v) => setVp({ ep: episode, v })}
+            onHover={setDropName}
+            onDropOn={(id, name) => void dropOn(id, name)}
+            onSelect={(ids) => setPicked((cur) => (cur.length === ids.length && cur.every((x, i) => x === ids[i]) ? cur : ids))}
           />
         </CanvasCtx.Provider>
         {menu && (
@@ -653,6 +883,8 @@ ${raw}`,
                 <MenuItem icon={ImageIcon} onClick={() => createNode("image", menu.at)}>Hình ảnh</MenuItem>
                 <MenuItem icon={Video} onClick={() => createNode("video", menu.at)}>Video</MenuItem>
                 <MenuItem icon={Music} onClick={() => createNode("audio", menu.at)}>Âm thanh</MenuItem>
+                <div className="my-1 border-t border-line" />
+                <MenuItem icon={Images} onClick={() => pickMany(menu.at)}>Nhập nhiều ảnh, audio…</MenuItem>
               </>
             )}
           </div>
@@ -698,6 +930,7 @@ ${raw}`,
         )}
       </div>
       <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={onFile} />
+      <input ref={manyRef} type="file" multiple accept="image/png,image/jpeg,image/webp,.mp3,.wav,audio/mpeg,audio/wav" className="hidden" onChange={(e) => { const fs = Array.from(e.target.files ?? []); e.target.value = ""; if (fs.length) void importFiles(fs, manyAt.current); }} />
       <input ref={videoRef} type="file" accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm" className="hidden" onChange={onVideoFile} />
       <input ref={audioRef} type="file" accept=".wav,.mp3,audio/wav,audio/mpeg" className="hidden" onChange={onAudio} />
       {trialOpen && (

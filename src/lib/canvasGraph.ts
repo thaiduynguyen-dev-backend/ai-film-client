@@ -208,6 +208,8 @@ function buildBase(clips: Clip[], assets: Asset[], voices: Voice[], saved: Canva
     y += laneH + Math.ceil(items.length / COLS) * (h + gap) + 26;
   }
   const assetsW = COLS * (assetW + gap) - gap;
+  // Canvas tự do (chưa nhập kịch bản): không dựng khung tài sản và clip rỗng
+  if (!clips.length && !assets.length && !voices.length) return out;
   out.unshift({
     id: "f:assets", type: "frame", position: { x: -22, y: -58 }, data: { label: `Tài sản và giọng · ${title}` },
     style: { width: assetsW + 44, height: Math.max(y, 200) + 66 }, draggable: false, selectable: false, focusable: false, zIndex: -1,

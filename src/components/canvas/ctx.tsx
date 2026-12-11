@@ -28,6 +28,8 @@ export type CanvasCtxValue = {
   rename: (name: string, next: string) => string | null;
   setText: (id: string, text: string) => void;
   removeCustom: (id: string) => void;
+  /** Tên tài sản hoặc giọng đang nằm dưới ảnh/audio bạn kéo (để tô sáng chỗ sẽ thả vào) */
+  dropTarget: string | null;
 };
 
 export const CanvasCtx = createContext<CanvasCtxValue | null>(null);

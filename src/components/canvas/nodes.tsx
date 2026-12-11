@@ -120,14 +120,14 @@ export const AssetNode = memo(function AssetNode({ data }: NodeProps) {
 });
 
 /** Ảnh bạn tự tạo (tải lên hoặc chụp từ video): coi như tài sản ảnh bình thường */
-export const CImageNode = memo(function CImageNode({ data }: NodeProps) {
+export const CImageNode = memo(function CImageNode({ data, selected }: NodeProps) {
   const { custom } = useCanvas();
   const c = custom.get((data as { id: string }).id);
-  return c ? <AssetCard name={c.name} /> : null;
+  return c ? <AssetCard name={c.name} selected={selected} /> : null;
 });
 
-function AssetCard({ name }: { name: string }) {
-  const { names, open, related, pickImage, approve, busy, removeCustom, genImage, generating } = useCanvas();
+function AssetCard({ name, selected = false }: { name: string; selected?: boolean }) {
+  const { names, open, related, pickImage, approve, busy, removeCustom, genImage, generating, dropTarget } = useCanvas();
   const dl = useDownload();
   const info = names.get(name);
   const a = info?.asset;
@@ -138,20 +138,18 @@ function AssetCard({ name }: { name: string }) {
   const dim = open !== null && !related.has(name);
   const focus = open !== null && related.has(name);
   const loading = busy === name;
+  const drop = dropTarget === name && !mine;
   return (
     <div
-      className={`group relative rounded-xl border bg-surface shadow-[0_1px_2px_rgb(52_34_14/0.08)] transition ${focus ? "border-accent ring-2 ring-accent/30" : "border-line-strong"} ${dim ? "opacity-35" : ""}`}
+      className={`group relative rounded-xl border bg-surface shadow-[0_1px_2px_rgb(52_34_14/0.08)] transition ${drop ? "scale-[1.04] border-accent ring-4 ring-accent/40" : selected ? "border-accent bg-accent/10 ring-2 ring-accent shadow-[0_0_0_4px_color-mix(in_srgb,var(--accent)_22%,transparent)]" : focus ? "border-accent ring-2 ring-accent/30" : "border-line-strong"} ${dim ? "opacity-35" : ""}`}
       style={{ width: DIM.assetW }}
     >
       <Handle type="source" position={Position.Right} id="out" className={handleCls} />
       <div className="relative m-1.5 h-[132px] overflow-hidden rounded-lg bg-surface-2">
         {a.image ? (
           <>
-            <div
-              onClick={(e) => { if (imgUrl) { e.stopPropagation(); setZoom(true); } }}
-              className="nodrag nopan h-full w-full cursor-zoom-in"
-              title="Bấm để phóng to"
-            >
+            {/* Bấm vào ảnh là chọn node (Shift để chọn nhiều) hoặc kéo đi; muốn phóng to thì bấm icon mắt */}
+            <div className="h-full w-full">
               <Thumb image={a.image} name={a.name} />
             </div>
             {zoom && imgUrl && <Zoom url={imgUrl} name={a.name} onClose={() => setZoom(false)} />}
@@ -240,7 +238,7 @@ export const CAudioNode = memo(function CAudioNode({ data }: NodeProps) {
 });
 
 function VoiceCard({ name }: { name: string }) {
-  const { names, open, related, pickAudio, removeCustom, busy } = useCanvas();
+  const { names, open, related, pickAudio, removeCustom, busy, dropTarget } = useCanvas();
   const dl = useDownload();
   const info = names.get(name);
   const v = info?.voice;
@@ -249,9 +247,10 @@ function VoiceCard({ name }: { name: string }) {
   const mine = info?.custom;
   const dim = open !== null && !related.has(name);
   const focus = open !== null && related.has(name);
+  const drop = dropTarget === name && !mine;
   return (
     <div
-      className={`relative rounded-xl border bg-surface p-2.5 shadow-[0_1px_2px_rgb(52_34_14/0.08)] transition ${focus ? "border-accent ring-2 ring-accent/30" : "border-line-strong"} ${dim ? "opacity-35" : ""}`}
+      className={`relative rounded-xl border bg-surface p-2.5 shadow-[0_1px_2px_rgb(52_34_14/0.08)] transition ${drop ? "scale-[1.04] border-accent ring-4 ring-accent/40" : focus ? "border-accent ring-2 ring-accent/30" : "border-line-strong"} ${dim ? "opacity-35" : ""}`}
       style={mine ? { width: DIM.assetW + 40 } : { width: DIM.assetW, minHeight: DIM.voiceH }}
     >
       <Handle type="source" position={Position.Right} id="out" className={handleCls} />

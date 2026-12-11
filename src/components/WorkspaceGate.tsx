@@ -37,7 +37,8 @@ export default function WorkspaceGate({ children }: { children: ReactNode }) {
     );
   }
 
-  if (stored || path.startsWith("/prepare/script")) return <>{children}</>;
+  // Canvas dùng được khi chưa có kịch bản: ném ảnh vào, tạo clip từ ảnh
+  if (stored || path.startsWith("/prepare/script") || path.startsWith("/canvas")) return <>{children}</>;
 
   return (
     <div className="mx-auto flex min-h-[70vh] w-full max-w-[640px] flex-col items-center justify-center px-8 text-center">
