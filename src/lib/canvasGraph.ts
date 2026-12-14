@@ -57,10 +57,10 @@ export function indexNames(assets: Asset[], voices: Voice[], custom: CustomNode[
 }
 
 const uniq = <T,>(a: T[]) => Array.from(new Set(a));
-const MENTION = /@([A-Za-z][A-Za-z0-9]*)/g;
+const MENTION = /@([A-Za-z][A-Za-z0-9_]*)/g;
 
 /** Dòng của khối Reference Asset Roles nhắc tới @Tên nào (tên đầu tiên trong dòng) */
-const AT_LINE = /@([A-Za-z][A-Za-z0-9]*)/;
+const AT_LINE = /@([A-Za-z][A-Za-z0-9_]*)/;
 const pretty = (n: string) => n.replace(/([a-z0-9])([A-Z])/g, "$1 $2");
 const spaced = (n: string) => n.replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2").toLowerCase();
 const norm = (t: string) => t.split("\n").filter((l) => l.trim()).join("\n");
@@ -101,7 +101,7 @@ export function viewOfClip(
   const free = !!clip.free;
   const rn = saved.rename;
   const mapName = (n: string) => rn[n] ?? n;
-  const renameIn = (t: string) => (Object.keys(rn).length ? t.replace(/@([A-Za-z][A-Za-z0-9]*)/g, (m, n: string) => (rn[n] ? `@${rn[n]}` : m)) : t);
+  const renameIn = (t: string) => (Object.keys(rn).length ? t.replace(/@([A-Za-z][A-Za-z0-9_]*)/g, (m, n: string) => (rn[n] ? `@${rn[n]}` : m)) : t);
   const act = (versions ?? []).find((v) => v.active) ?? (versions ?? [])[(versions ?? []).length - 1];
   const base0: Record<string, string> = free ? {} : act ? act.blocks : clip.blocks;
   const base: Record<string, string> = Object.fromEntries(Object.entries(base0).map(([k, v]) => [k, renameIn(v)]));
@@ -112,14 +112,14 @@ export function viewOfClip(
     if (free) return t;
     let out = t;
     for (const n of uniq(clip.refs.map(mapName))) {
-      out = out.replace(new RegExp(`(?<![@A-Za-z0-9])${n}(?![A-Za-z0-9])`, "g"), `@${n}`);
+      out = out.replace(new RegExp(`(?<![@A-Za-z0-9_])${n}(?![A-Za-z0-9_])`, "g"), `@${n}`);
       // Kịch bản hay viết thường hoặc tách chữ ("wallet", "Bakery A"): nếu chưa có @Tên thì nối theo cách viết đó
-      if (!new RegExp(`@${n}(?![A-Za-z0-9])`).test(out)) {
+      if (!new RegExp(`@${n}(?![A-Za-z0-9_])`).test(out)) {
         const words = spaced(n).split(" ").join("\\s+");
-        out = out.replace(new RegExp(`(?<![@A-Za-z0-9])${words}(?![A-Za-z0-9])`, "gi"), `@${n}`);
+        out = out.replace(new RegExp(`(?<![@A-Za-z0-9_])${words}(?![A-Za-z0-9_])`, "gi"), `@${n}`);
       }
     }
-    const voice = uniq(clip.audio.map(mapName)).filter((n) => !new RegExp(`@${n}(?![A-Za-z0-9])`).test(out));
+    const voice = uniq(clip.audio.map(mapName)).filter((n) => !new RegExp(`@${n}(?![A-Za-z0-9_])`).test(out));
     return voice.length ? `${out.trimEnd()}\nVoices: ${voice.map((n) => `@${n}`).join(" ")}` : out;
   };
   const text = draft ?? seed(base[TIMELINE_BLOCK] ?? "");

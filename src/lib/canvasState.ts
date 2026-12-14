@@ -110,7 +110,7 @@ export function useCanvasState() {
      */
     renameRef: (old: string, next: string, customId?: string) =>
       patch((s) => {
-        const re = new RegExp(`@${old}(?![A-Za-z0-9])`, "g");
+        const re = new RegExp(`@${old}(?![A-Za-z0-9_])`, "g");
         const map = (a: string[]) => a.map((n) => (n === old ? next : n));
         const rename = { ...s.rename };
         if (!customId) {

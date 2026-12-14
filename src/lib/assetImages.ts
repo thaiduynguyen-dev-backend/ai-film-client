@@ -134,3 +134,116 @@ export function useAssetUrl(key: string | undefined): string | null {
   }, [key]);
   return cached ?? (fetched.key === key ? fetched.url : null);
 }
+
+/* ---------- Ảnh thu nhỏ (chạy ở máy người dùng) ----------
+   Canvas hiển thị hàng trăm ảnh gốc (vài nghìn px) làm trình duyệt giải mã và giữ hàng GB bộ nhớ.
+   Ở đây mỗi ảnh được thu nhỏ một lần bằng createImageBitmap, lưu vào IndexedDB, các lần mở sau không tải lại ảnh gốc. */
+
+const THUMB_DB = "afs-thumbs";
+const THUMB_STORE = "t";
+const thumbMem = new Map<string, string>(); // khóa -> objectURL
+const thumbFail = new Set<string>();
+const thumbWait = new Map<string, Promise<string | null>>();
+
+let dbp: Promise<IDBDatabase | null> | null = null;
+const thumbDb = (): Promise<IDBDatabase | null> => {
+  if (!dbp) {
+    dbp = new Promise((res) => {
+      if (typeof indexedDB === "undefined") return res(null);
+      const rq = indexedDB.open(THUMB_DB, 1);
+      rq.onupgradeneeded = () => rq.result.createObjectStore(THUMB_STORE);
+      rq.onsuccess = () => res(rq.result);
+      rq.onerror = () => res(null);
+    });
+  }
+  return dbp;
+};
+const idbGet = async (k: string): Promise<Blob | null> => {
+  const db = await thumbDb();
+  if (!db) return null;
+  return new Promise((res) => {
+    const rq = db.transaction(THUMB_STORE).objectStore(THUMB_STORE).get(k);
+    rq.onsuccess = () => res((rq.result as Blob | undefined) ?? null);
+    rq.onerror = () => res(null);
+  });
+};
+const idbPut = async (k: string, b: Blob) => {
+  const db = await thumbDb();
+  if (!db) return;
+  try { db.transaction(THUMB_STORE, "readwrite").objectStore(THUMB_STORE).put(b, k); } catch { /* đầy ổ đĩa: bỏ qua, vẫn dùng bản trong bộ nhớ */ }
+};
+
+// Hàng đợi: tối đa 4 ảnh được tải và thu nhỏ cùng lúc, không làm đơ trình duyệt khi mở canvas có 100 ảnh
+let running = 0;
+const waiting: (() => void)[] = [];
+const slot = () => new Promise<void>((res) => { if (running < 4) { running++; res(); } else waiting.push(() => { running++; res(); }); });
+const free = () => { running--; waiting.shift()?.(); };
+
+async function signedUrl(key: string): Promise<string> {
+  const hit = freshUrl(key);
+  if (hit) return hit;
+  const r = await fetch(`/api/assets/url?key=${encodeURIComponent(key)}`);
+  if (!r.ok) throw new Error(String(r.status));
+  const j = (await r.json()) as { url: string };
+  urlCache.set(key, { url: j.url, at: Date.now() });
+  return j.url;
+}
+
+async function makeThumb(key: string, w: number): Promise<string | null> {
+  const id = `${key}|${w}`;
+  const mem = thumbMem.get(id);
+  if (mem) return mem;
+  if (thumbFail.has(id)) return null;
+  let p = thumbWait.get(id);
+  if (!p) {
+    p = (async () => {
+      await slot();
+      try {
+        let blob = await idbGet(id);
+        if (!blob) {
+          const full = await (await fetch(await signedUrl(key))).blob();
+          const bmp = await createImageBitmap(full, { resizeWidth: w, resizeQuality: "medium" });
+          const cv = document.createElement("canvas");
+          cv.width = bmp.width;
+          cv.height = bmp.height;
+          cv.getContext("2d")?.drawImage(bmp, 0, 0);
+          bmp.close();
+          blob = await new Promise<Blob | null>((res) => cv.toBlob(res, "image/webp", 0.82));
+          if (!blob) throw new Error("toBlob");
+          void idbPut(id, blob);
+        }
+        const url = URL.createObjectURL(blob);
+        thumbMem.set(id, url);
+        return url;
+      } catch {
+        thumbFail.add(id); // bị chặn CORS hoặc ảnh lỗi: dùng link gốc
+        return null;
+      } finally {
+        free();
+        thumbWait.delete(id);
+      }
+    })();
+    thumbWait.set(id, p);
+  }
+  return p;
+}
+
+/**
+ * Link ảnh thu nhỏ (rộng w px) của một tệp. Trả null khi đang chuẩn bị.
+ * Nếu không thu nhỏ được (ví dụ máy chủ lưu trữ không cho trình duyệt đọc ảnh) thì dùng link ảnh gốc.
+ */
+export function useAssetThumb(key: string | undefined, w = 320): string | null {
+  const full = useAssetUrl(key);
+  const id = key ? `${key}|${w}` : "";
+  const [got, setGot] = useState<{ id: string; url: string | null } | null>(null);
+  useEffect(() => {
+    if (!key || thumbMem.has(id)) return;
+    let alive = true;
+    void makeThumb(key, w).then((url) => { if (alive) setGot({ id, url }); });
+    return () => { alive = false; };
+  }, [key, w, id]);
+  if (!key) return null;
+  const t = thumbMem.get(id) ?? (got?.id === id ? got.url : null);
+  if (t) return t;
+  return thumbFail.has(id) ? full : null;
+}

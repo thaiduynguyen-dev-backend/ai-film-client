@@ -2,10 +2,11 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Download, Eye, ExternalLink, ImageIcon, Mic, Search } from "lucide-react";
+import { Copy, Download, Eye, ExternalLink, ImageIcon, Loader2, Mic, RotateCw, Search } from "lucide-react";
 import ImageLightbox from "@/components/ImageLightbox";
 import { useToast } from "@/components/Toast";
 import { useAssetUrl } from "@/lib/assetImages";
+import { ARK_STATUS, useArkAssets, type ArkAssetRow } from "@/lib/arkAssets";
 import { downloadUrl, extOf } from "@/lib/download";
 import { useLibrary, type LibItem } from "@/lib/library";
 import { markOpened } from "@/lib/recent";
@@ -52,6 +53,46 @@ function Card({ item, onView, onOpen }: { item: LibItem; onView: () => void; onO
   );
 }
 
+/** Một asset đã đăng ký BytePlus: ảnh hoặc audio dùng làm tham chiếu bằng asset://ID */
+function ArkCard({ row, projectName, onView, onRetry }: { row: ArkAssetRow; projectName: string; onView: () => void; onRetry: () => void }) {
+  const toast = useToast();
+  const url = useAssetUrl(row.r2Key);
+  const st = ARK_STATUS[row.status] ?? { label: row.status, tone: "text-muted" };
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(`asset://${row.assetId}`); toast({ title: "Đã chép asset-id", desc: `asset://${row.assetId}`, tone: "success" }); } catch { toast({ title: "Không chép được", tone: "error" }); }
+  };
+  return (
+    <div className="overflow-hidden rounded-2xl border border-line bg-surface">
+      <div className="relative aspect-square w-full bg-surface-3">
+        {row.assetType === "Audio" ? (
+          <div className="flex h-full flex-col items-center justify-center gap-3 p-4">
+            <span className="grid h-12 w-12 place-items-center rounded-full bg-accent/15 text-accent"><Mic size={22} /></span>
+            {url && <audio src={url} controls preload="none" className="w-full" />}
+          </div>
+        ) : url ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={url} alt={row.name} className="h-full w-full cursor-zoom-in object-cover" onClick={onView} />
+        ) : <div className="shimmer h-full w-full" />}
+        {row.status === "Processing" && <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded-md bg-black/60 px-2 py-0.5 text-[11px] text-white"><Loader2 size={11} className="animate-spin" /> Đang xử lý</span>}
+      </div>
+      <div className="px-3.5 pb-3.5 pt-3">
+        <div className="truncate font-mono text-[14px] font-semibold">{row.name}</div>
+        <div className={`mt-0.5 truncate text-[12px] ${st.tone}`}>{st.label}</div>
+        {row.assetId && (
+          <button onClick={copy} title="Chép asset://ID" className="mt-1.5 flex w-full items-center gap-1.5 rounded-md bg-surface-2 px-2 py-1 text-left font-mono text-[10.5px] text-muted hover:text-accent">
+            <Copy size={11} className="shrink-0" /> <span className="truncate">{row.assetId}</span>
+          </button>
+        )}
+        {row.error && <p className="mt-1.5 line-clamp-3 text-[11px] text-err" title={row.error}>{row.error}</p>}
+        {(row.status === "Error" || row.status === "Failed") && (
+          <button onClick={onRetry} className="mt-1.5 inline-flex items-center gap-1 text-[11.5px] text-accent hover:underline"><RotateCw size={11} /> Đăng ký lại</button>
+        )}
+        <div className="mt-1 truncate text-[11.5px] text-subtle">{projectName}</div>
+      </div>
+    </div>
+  );
+}
+
 /** Thư viện tài nguyên toàn cục: ảnh tài sản và giọng của mọi dự án, một chỗ để xem, tải, mở lại. */
 export default function Library() {
   const router = useRouter();
@@ -61,6 +102,8 @@ export default function Library() {
   const [proj, setProj] = useState("all");
   const [q, setQ] = useState("");
   const [view, setView] = useState<LibItem | null>(null);
+  const ark = useArkAssets();
+  const [arkView, setArkView] = useState<ArkAssetRow | null>(null);
 
   const shown = useMemo(
     () => items.filter((i) => (type === "Tất cả" || i.type === type) && (proj === "all" || i.projectId === proj) && (!q || norm(`${i.name} ${i.projectName}`).includes(norm(q)))),
@@ -106,6 +149,25 @@ export default function Library() {
           {shown.map((i) => <Card key={i.id} item={i} onView={() => setView(i)} onOpen={() => open(i)} />)}
         </div>
       )}
+      {ark.enabled && (
+        <section className="mt-12">
+          <h2 className="text-[18px] font-semibold tracking-tight">Asset BytePlus</h2>
+          <p className="mt-1 text-[13px] text-muted">Mọi ảnh và audio tải lên đều tự đăng ký lên thư viện asset của BytePlus. Asset ở trạng thái &ldquo;Dùng được&rdquo; sẽ được gửi bằng <span className="font-mono text-[12px]">asset://ID</span> làm tham chiếu khi tạo clip.</p>
+          {ark.items.length === 0 ? (
+            <p className="mt-6 text-[13.5px] text-muted">Chưa có asset nào. Tải ảnh lên canvas hoặc bước Tài sản, asset sẽ hiện ở đây.</p>
+          ) : (
+            <div className="mt-5 grid grid-cols-2 gap-4 md:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
+              {ark.items.filter((r) => proj === "all" || r.projectId === proj).filter((r) => !q || norm(r.name).includes(norm(q))).map((r) => (
+                <ArkCard key={r.id} row={r} projectName={projects.find((p) => p.id === r.projectId)?.name ?? r.projectId} onView={() => setArkView(r)} onRetry={() => void ark.retry(r.id)} />
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+      {ark.enabled === false && (
+        <p className="mt-10 rounded-xl border border-line bg-surface-2 px-4 py-3 text-[12.5px] text-muted">Chưa bật thư viện asset BytePlus: máy chủ cần BYTEPLUS_ACCESS_KEY và BYTEPLUS_SECRET_KEY (khóa IAM, không phải ARK_API_KEY). Ảnh tải lên vẫn lưu và dùng được như cũ.</p>
+      )}
+      {arkView && <ImageLightbox imageKey={arkView.r2Key} name={arkView.name} onClose={() => setArkView(null)} />}
       {view && <ImageLightbox imageKey={view.file.key} name={view.name} onClose={() => setView(null)} />}
     </div>
   );

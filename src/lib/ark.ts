@@ -8,7 +8,7 @@
    Chỗ chưa xác nhận được ghi rõ bằng UNVERIFIED để dễ rà lại.
    ===================================================================== */
 
-export type ModelId = "2.5" | "2.5-flash" | "2.0";
+export type ModelId = "2.5" | "2.5-flash" | "2.0" | "2.0-fast" | "2.0-mini" | "1.0-pro" | "1.0-fast";
 export type Resolution = "480p" | "720p" | "1080p";
 
 export type ArkModel = {
@@ -43,6 +43,28 @@ export const ARK_MODELS: Record<ModelId, ArkModel> = {
     key: "2.0", label: "Seedance 2.0", short: "2.0", apiId: "dreamina-seedance-2-0-260128", note: "Bản cũ, rẻ hơn, tối đa 15 giây",
     resolutions: ["480p", "720p", "1080p"], price: { "480p": 7, "720p": 7, "1080p": 7.7 },
     dur: [4, 15], maxImages: 9, maxVideos: 3, maxAudio: 3, audioOnly: false,
+  },
+  // UNVERIFIED: giá 2.0 Fast lấy từ bảng giá BytePlus qua bài viết bên thứ ba, 2.0 Mini chỉ có nguồn bên thứ ba, các thông số khác chưa đối chiếu tài liệu
+  "2.0-fast": {
+    key: "2.0-fast", label: "Seedance 2.0 Fast", short: "2.0 Fast", apiId: "dreamina-seedance-2-0-fast-260128", note: "Bản 2.0 nhanh, rẻ hơn, tối đa 720p (giá và giới hạn chưa đối chiếu)",
+    resolutions: ["480p", "720p"], price: { "480p": 5.6, "720p": 5.6 },
+    dur: [4, 15], maxImages: 9, maxVideos: 3, maxAudio: 3, audioOnly: false,
+  },
+  "2.0-mini": {
+    key: "2.0-mini", label: "Seedance 2.0 Mini", short: "2.0 Mini", apiId: "dreamina-seedance-2-0-mini-260615", note: "Bản 2.0 nhỏ, rẻ nhất, tối đa 720p (giá và giới hạn chưa đối chiếu)",
+    resolutions: ["480p", "720p"], price: { "480p": 1.75, "720p": 1.75 },
+    dur: [4, 15], maxImages: 9, maxVideos: 3, maxAudio: 3, audioOnly: false,
+  },
+  // UNVERIFIED: chưa có giá và thông số đối chiếu. Giá 0 nghĩa là chưa rõ, tiền sẽ hiện 0.
+  "1.0-pro": {
+    key: "1.0-pro", label: "Seedance 1.0 Pro", short: "1.0 Pro", apiId: "seedance-1-0-pro-250528", note: "Đời cũ, chỉ ảnh khung đầu và cuối, không audio, chưa rõ giá",
+    resolutions: ["480p", "720p", "1080p"], price: {},
+    dur: [2, 12], maxImages: 2, maxVideos: 0, maxAudio: 0, audioOnly: false,
+  },
+  "1.0-fast": {
+    key: "1.0-fast", label: "Seedance 1.0 Pro Fast", short: "1.0 Fast", apiId: "seedance-1-0-pro-fast-251015", note: "Đời cũ bản nhanh, chỉ ảnh khung đầu và cuối, không audio, chưa rõ giá",
+    resolutions: ["480p", "720p", "1080p"], price: {},
+    dur: [2, 12], maxImages: 2, maxVideos: 0, maxAudio: 0, audioOnly: false,
   },
 };
 

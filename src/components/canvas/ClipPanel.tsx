@@ -124,7 +124,7 @@ export default function ClipPanel({ view, names, nextV, onClose, onDraft, onOpts
   /** Mở danh sách gợi ý nếu con trỏ đang ở sau một chữ bắt đầu bằng @ */
   const detect = (el: HTMLTextAreaElement) => {
     const pos = el.selectionStart;
-    const m = /@([A-Za-z0-9]*)$/.exec(el.value.slice(0, pos));
+    const m = /@([A-Za-z0-9_]*)$/.exec(el.value.slice(0, pos));
     setMention(m ? { from: pos - m[0].length, q: m[1] } : null);
     setHi(0);
   };

@@ -129,6 +129,7 @@ function Flow({ initialNodes, edges, onOpen, onClose, onPersist, onConnect, onEd
       maxZoom={1.6}
       deleteKeyCode={["Backspace", "Delete"]}
       nodesConnectable
+      onlyRenderVisibleElements
       elevateEdgesOnSelect
     >
       <Background variant={BackgroundVariant.Dots} gap={22} size={1.5} color="var(--line-strong)" />
@@ -330,7 +331,18 @@ function CanvasInner() {
     }
     const used = new Set(names.keys());
     const nextId = (p: string, extra: number) => cs.saved.custom.reduce((m, c) => (c.id.startsWith(p) ? Math.max(m, Number(c.id.slice(p.length)) || 0) : m), 0) + extra;
-    const fresh = (base: string) => { let i = 1; while (used.has(`${base}${i}`)) i++; used.add(`${base}${i}`); return `${base}${i}`; };
+    // Giữ tên theo file đã đặt (bỏ đuôi, bỏ dấu, chỉ giữ chữ và số vì tên tham chiếu không cho ký tự khác). Trùng thì thêm số, file không có tên dùng được thì dùng Img/Audio.
+    const refName = (f: File, fallback: string) => {
+      const stem = f.name.replace(/\.[^.]*$/, "").normalize("NFD").replace(/\p{M}/gu, "").replace(/đ/g, "d").replace(/Đ/g, "D").replace(/[\s-]+/g, "_").replace(/[^A-Za-z0-9_]/g, "").replace(/^_+|_+$/g, "").slice(0, 60);
+      return /^[A-Za-z]/.test(stem) ? stem : stem ? `${fallback}${stem}` : fallback;
+    };
+    const fresh = (base: string) => {
+      if (!used.has(base)) { used.add(base); return base; }
+      let i = 2;
+      while (used.has(`${base}${i}`)) i++;
+      used.add(`${base}${i}`);
+      return `${base}${i}`;
+    };
     const { assetW, assetH } = DIM;
     let ok = 0, bad = 0, ni = 0, na = 0;
     const total = imgs.length + auds.length;
@@ -340,7 +352,7 @@ function CanvasInner() {
         const isImg = f.type.startsWith("image/");
         const k = ok + bad;
         const x = at.x + (k % 4) * (assetW + 24), y = at.y + Math.floor(k / 4) * (assetH + 24);
-        const name = fresh(isImg ? "Img" : "Audio");
+        const name = fresh(refName(f, isImg ? "Img" : "Audio"));
         try {
           if (isImg) {
             const why = await checkImage(f);
@@ -507,7 +519,7 @@ function CanvasInner() {
   /** Đổi tên tham chiếu. Trả về lý do nếu không đổi được. */
   const rename = useCallback((name: string, next: string): string | null => {
     const fail = (desc: string) => { toast({ title: "Chưa đổi được tên", desc, tone: "error" }); return desc; };
-    if (!/^[A-Za-z][A-Za-z0-9]{0,63}$/.test(next)) return fail("Tên chỉ gồm chữ và số không dấu, bắt đầu bằng chữ (ví dụ MaraVoice).");
+    if (!/^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(next)) return fail("Tên chỉ gồm chữ, số và gạch dưới, không dấu, bắt đầu bằng chữ (ví dụ Mara_Voice).");
     if (names.has(next) || Object.keys(rn).includes(next)) return fail(`Đã có tài sản tên ${next}.`);
     const mine = names.get(name)?.custom;
     cs.renameRef(name, next, mine?.id);
@@ -757,7 +769,7 @@ ${raw}`,
     const v = viewMap.get(clip);
     if (!v) return;
     const voice = names.get(name)?.kind === "voice";
-    cs.setDraft(clip, v.text.replace(new RegExp(`${voice ? "\\s?" : ""}@${name}(?![A-Za-z0-9])`, "g"), voice ? "" : name));
+    cs.setDraft(clip, v.text.replace(new RegExp(`${voice ? "\\s?" : ""}@${name}(?![A-Za-z0-9_])`, "g"), voice ? "" : name));
   };
   const onConnect = (c: Connection) => {
     const name = nameOfSource(c.source ?? "");
@@ -785,16 +797,37 @@ ${raw}`,
     }
   };
 
-  const ctx: CanvasCtxValue = {
-    names, views: viewMap, open, related, openClip, pickImage, approve, send, busy,
-    genImage: (n) => { const a = names.get(n)?.asset; if (a) void genAsset(a); }, generating,
-    custom: customMap, pickAudio, rename,
-    setText: (id, text) => cs.updateCustom(id, { text }),
-    removeCustom: (id) => { cs.removeCustom(id); runs.clear(id); setOpen((o) => (o === id ? null : o)); },
-    dropTarget: dropName,
-    variantOf: (n) => setVariant(n),
-    genNames,
+  // Giữ ctx ổn định để 100 node không bị vẽ lại mỗi khi trang đổi trạng thái (rê chuột, chọn, mở bảng...).
+  // Hàm xử lý đi qua ref (luôn gọi bản mới nhất), còn dữ liệu chỉ đổi khi chính nó đổi.
+  const fns = {
+    openClip, pickImage, approve, send,
+    genImage: (n: string) => { const a = names.get(n)?.asset; if (a) void genAsset(a); },
+    pickAudio, rename,
+    setText: (id: string, text: string) => cs.updateCustom(id, { text }),
+    removeCustom: (id: string) => { cs.removeCustom(id); runs.clear(id); setOpen((o) => (o === id ? null : o)); },
+    variantOf: (n: string) => setVariant(n),
   };
+  const fnRef = useRef(fns);
+  useEffect(() => { fnRef.current = fns; });
+  const stable = useMemo(() => {
+    const f = () => fnRef.current;
+    return {
+      openClip: (id: string) => f().openClip(id),
+      pickImage: (n: string) => f().pickImage(n),
+      approve: (n: string) => f().approve(n),
+      send: (id: string) => f().send(id),
+      genImage: (n: string) => f().genImage(n),
+      pickAudio: (n: string) => f().pickAudio(n),
+      rename: (n: string, next: string) => f().rename(n, next),
+      setText: (id: string, text: string) => f().setText(id, text),
+      removeCustom: (id: string) => f().removeCustom(id),
+      variantOf: (n: string) => f().variantOf(n),
+    };
+  }, []);
+  const ctx: CanvasCtxValue = useMemo(
+    () => ({ names, views: viewMap, open, related, busy, generating, custom: customMap, dropTarget: dropName, genNames, ...stable }),
+    [names, viewMap, open, related, busy, generating, customMap, dropName, genNames, stable],
+  );
   const approved = ep.assets.filter((a) => a.status === "Đã duyệt").length;
   const ready = scriptViews.filter((v) => v.ready).length;
   const doneN = scriptViews.filter((v) => v.clip.run?.videoUrl).length;

@@ -3,10 +3,10 @@
 import { Sparkles, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Btn } from "@/components/ui";
-import { IMAGE_MODELS, imageModel, type ImageModelKey } from "@/lib/imageModels";
+import { IMAGE_MODELS, imageModel, priceText, type ImageModelKey } from "@/lib/imageModels";
 
 const RATIOS = ["9:16", "16:9", "1:1", "4:3", "3:4"] as const;
-const usd = (n: number) => `$${n.toFixed(3)}`.replace(".", ",");
+const usd = (n: number) => priceText(n);
 
 /** new: ra node ảnh mới, giữ ảnh gốc · replace: tạo lại chính node này, thay ảnh tại chỗ */
 export type VariantMode = "new" | "replace";

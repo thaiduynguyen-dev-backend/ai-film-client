@@ -8,7 +8,7 @@ import ImageLightbox from "@/components/ImageLightbox";
 import { useAlert, useConfirm } from "@/components/ConfirmDialog";
 import { useToast } from "@/components/Toast";
 import { generateAssetImage, useAssetUrl } from "@/lib/assetImages";
-import { IMAGE_MODELS, imageModel, useImageModel, type ImageModelKey } from "@/lib/imageModels";
+import { IMAGE_MODELS, imageModel, priceText, useImageModel, type ImageModelKey } from "@/lib/imageModels";
 import type { Asset } from "@/lib/domain";
 import { useEpisode } from "@/lib/episode";
 import { useHealth } from "@/lib/health";
@@ -16,7 +16,7 @@ import { useImportedScript } from "@/lib/scriptImport";
 import { useWorkspace } from "@/lib/workspace";
 
 const RATIOS = ["16:9", "9:16", "1:1", "4:3", "3:4", "21:9"] as const;
-const usd = (n: number) => `$${n.toFixed(3).replace(".", ",")}`;
+const usd = (n: number) => priceText(n);
 const tone = { "Đã duyệt": "ok", "Chờ duyệt": "warn", "Cần tạo lại": "err", "Chưa tạo": "idle" } as const;
 
 function Pic({ k, name, className = "", fit = "cover" }: { k: string | undefined; name: string; className?: string; fit?: "cover" | "contain" }) {

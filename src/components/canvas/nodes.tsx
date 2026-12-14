@@ -7,7 +7,7 @@ import { createPortal } from "react-dom";
 import { useToast } from "@/components/Toast";
 import { downloadText, downloadUrl, extOf } from "@/lib/download";
 import { Badge, Btn } from "@/components/ui";
-import { useAssetUrl } from "@/lib/assetImages";
+import { useAssetThumb, useAssetUrl } from "@/lib/assetImages";
 import { DIM } from "@/lib/canvasGraph";
 import type { Asset } from "@/lib/domain";
 import { usd } from "@/lib/ark";
@@ -19,9 +19,9 @@ const statusTone = { "Đã duyệt": "text-ok", "Chờ duyệt": "text-warn", "C
 const statusDot = { "Đã duyệt": "bg-ok", "Chờ duyệt": "bg-warn", "Cần tạo lại": "bg-err", "Chưa tạo": "bg-subtle" } as const;
 
 function Thumb({ image, name, className = "" }: { image: NonNullable<Asset["image"]>; name: string; className?: string }) {
-  const url = useAssetUrl(image.key);
+  const url = useAssetThumb(image.key, 360);
   // eslint-disable-next-line @next/next/no-img-element
-  return url ? <img src={url} alt={name} className={`h-full w-full object-cover ${className}`} draggable={false} /> : <div className="shimmer h-full w-full bg-surface-3" aria-label="Đang tải ảnh" />;
+  return url ? <img src={url} alt={name} decoding="async" className={`h-full w-full object-cover ${className}`} draggable={false} /> : <div className="shimmer h-full w-full bg-surface-3" aria-label="Đang tải ảnh" />;
 }
 
 /** Xem ảnh phóng to. Dựng ngoài canvas (portal) vì canvas có transform làm "fixed" bị lệch. Esc hoặc bấm ra ngoài để đóng. */
@@ -322,12 +322,12 @@ const clipTone = { "Thành công": "ok", "Bị chặn": "err", "Lỗi": "err", "
 function MiniRef({ name }: { name: string }) {
   const { names } = useCanvas();
   const info = names.get(name);
-  const url = useAssetUrl(info?.asset?.image?.key);
+  const url = useAssetThumb(info?.asset?.image?.key, 96);
   const voice = info?.kind === "voice";
   return (
     <span className="-ml-1.5 grid h-[22px] w-[22px] shrink-0 place-items-center overflow-hidden rounded-full border-2 border-surface bg-surface-3 text-[9px] font-semibold text-muted first:ml-0" title={name}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      {url ? <img src={url} alt={name} className="h-full w-full object-cover" draggable={false} /> : voice ? <Mic size={11} /> : name.slice(0, 2).toUpperCase()}
+      {url ? <img src={url} alt={name} decoding="async" className="h-full w-full object-cover" draggable={false} /> : voice ? <Mic size={11} /> : name.slice(0, 2).toUpperCase()}
     </span>
   );
 }

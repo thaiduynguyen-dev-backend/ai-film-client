@@ -32,7 +32,7 @@ export type EpisodeData = {
 
 const EMPTY: EpisodeData = { ready: false, tap: null, title: "", clips: [], assets: [], voices: [], shots: [], gates: [], progress: 0, questionsLeft: 0, imagesApproved: 0 };
 
-const mentions = (hay: string, name: string) => new RegExp(`(^|[^A-Za-z0-9])${name}([^A-Za-z0-9]|$)`, "i").test(hay);
+const mentions = (hay: string, name: string) => new RegExp(`(^|[^A-Za-z0-9_])${name}([^A-Za-z0-9_]|$)`, "i").test(hay);
 
 const sizeClassOf = (frame: string): SizeClass => {
   const f = frame.toLowerCase();

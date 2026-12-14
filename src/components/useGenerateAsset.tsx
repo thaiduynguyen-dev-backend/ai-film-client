@@ -5,7 +5,7 @@ import BusyOverlay from "./BusyOverlay";
 import { useAlert, useConfirm } from "./ConfirmDialog";
 import { useToast } from "./Toast";
 import { generateAssetImage } from "@/lib/assetImages";
-import { imageModel, useImageModel } from "@/lib/imageModels";
+import { imageModel, priceText, useImageModel } from "@/lib/imageModels";
 import type { Asset } from "@/lib/domain";
 import { useImportedScript } from "@/lib/scriptImport";
 import { useWorkspace } from "@/lib/workspace";
@@ -31,7 +31,7 @@ export function useGenerateAsset(): { generate: (a: Pick<Asset, "name" | "prompt
       desc: a.image ? "Ảnh mới thay ảnh hiện tại và quay về trạng thái Chờ duyệt." : "Ảnh tạo từ prompt ảnh trong kịch bản, tốn tiền thật.",
       tone: "danger",
       rows: [{ label: "Tài sản", value: a.name }, { label: "Model", value: imageModel(modelKey).label }, { label: "Tỉ lệ", value: a.ratio }],
-      amount: `$${imageModel(modelKey).price.toFixed(3).replace(".", ",")}`,
+      amount: priceText(imageModel(modelKey).price),
       detail: a.prompt,
       note: "Ảnh lỗi hoặc bị chặn kiểm duyệt thì không tính phí. Mất khoảng vài chục giây.",
       confirmLabel: "Tạo ảnh",
