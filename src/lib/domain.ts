@@ -75,6 +75,8 @@ export type Clip = {
   run?: ClipRun;
   /** Clip tự tạo trên canvas (không đi theo 12 khối của kịch bản, prompt là một đoạn tự do) */
   free?: boolean;
+  /** Prompt nhập từ file xlsx không theo 6 khối 【...】 (ví dụ bản skill tiếng Anh): giữ nguyên cả đoạn, sửa như prompt tự do nhưng clip vẫn thuộc kịch bản */
+  plain?: string;
 };
 
 /** Các khối của prompt video theo mẫu vàng ver 35 (tiêu đề 【...】 trong prompt) */

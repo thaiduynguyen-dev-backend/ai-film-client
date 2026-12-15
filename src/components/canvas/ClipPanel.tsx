@@ -268,7 +268,7 @@ export default function ClipPanel({ view, names, nextV, onClose, onDraft, onOpts
         {/* Mô tả shot */}
         <section>
           <div className="mb-1.5 flex items-center justify-between">
-            <h3 className="text-[13px] font-semibold">{c.free ? "Prompt" : "Mô tả các shot"} <span className="font-normal text-subtle">{c.free ? "· dán hoặc gõ cả prompt, tiếng Anh" : "· khối Event Script, tiếng Anh"}</span></h3>
+            <h3 className="text-[13px] font-semibold">{c.free || c.plain !== undefined ? "Prompt" : "Mô tả các shot"} <span className="font-normal text-subtle">{c.free || c.plain !== undefined ? "· dán hoặc gõ cả prompt, tiếng Anh" : "· khối Event Script, tiếng Anh"}</span></h3>
             <button onClick={() => insert("")} className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[12px] text-muted transition hover:bg-surface-3 hover:text-fg"><AtSign size={12} /> Gọi</button>
           </div>
           <div className="relative">
@@ -296,7 +296,7 @@ export default function ClipPanel({ view, names, nextV, onClose, onDraft, onOpts
           </div>
           <div className="mt-2">
             <div className="mb-1 flex items-center justify-between text-[11.5px]">
-              <span className="text-muted">{c.free ? "Prompt tự do" : `Prompt đầy đủ · ${have}/${BLOCKS.length} khối`} · {view.words.toLocaleString("vi-VN")} từ</span>
+              <span className="text-muted">{c.free || c.plain !== undefined ? "Prompt tự do" : `Prompt đầy đủ · ${have}/${BLOCKS.length} khối`} · {view.words.toLocaleString("vi-VN")} từ</span>
               <span className={`font-mono ${over ? "text-err" : "text-muted"}`}>{view.chars.toLocaleString("vi-VN")} / {LIMITS.charLimit.toLocaleString("vi-VN")}</span>
             </div>
             <div className="h-1.5 overflow-hidden rounded-full bg-surface-3"><div className={`h-full rounded-full ${over ? "bg-err" : view.chars > LIMITS.charTarget ? "bg-warn" : "bg-accent"}`} style={{ width: `${pct}%` }} /></div>
@@ -360,7 +360,7 @@ export default function ClipPanel({ view, names, nextV, onClose, onDraft, onOpts
             <Btn size="sm" icon={Undo2} variant="ghost" onClick={() => onDraft(null)}>Bỏ thay đổi</Btn>
             <Btn size="sm" icon={Save} onClick={onSave}>Lưu V{nextV}</Btn>
           </>
-        ) : c.free ? (
+        ) : c.free || c.plain !== undefined ? (
           <span className="text-[12px] text-subtle">Prompt tự lưu trên canvas</span>
         ) : (
           <Link href={`/clip/edit?clip=${c.id}&view=prompt`} className="inline-flex items-center gap-1 text-[12.5px] text-muted transition hover:text-accent"><ExternalLink size={13} /> Soạn đủ 12 khối</Link>

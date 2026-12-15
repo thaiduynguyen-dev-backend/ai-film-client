@@ -98,7 +98,7 @@ export function viewOfClip(
   versions: PromptVersion[] | undefined,
   ratio: string,
 ): ClipView {
-  const free = !!clip.free;
+  const free = !!clip.free || clip.plain !== undefined;
   const rn = saved.rename;
   const mapName = (n: string) => rn[n] ?? n;
   const renameIn = (t: string) => (Object.keys(rn).length ? t.replace(/@([A-Za-z][A-Za-z0-9_]*)/g, (m, n: string) => (rn[n] ? `@${rn[n]}` : m)) : t);
@@ -109,7 +109,7 @@ export function viewOfClip(
   const draft = draft0 === undefined ? undefined : renameIn(draft0);
   // Chưa sửa gì thì hiển thị mô tả của kịch bản kèm @ ở các tên tham chiếu (để nối theo @ ngay từ đầu)
   const seed = (t: string) => {
-    if (free) return t;
+    if (clip.free) return t;
     let out = t;
     for (const n of uniq(clip.refs.map(mapName))) {
       out = out.replace(new RegExp(`(?<![@A-Za-z0-9_])${n}(?![A-Za-z0-9_])`, "g"), `@${n}`);
@@ -122,7 +122,7 @@ export function viewOfClip(
     const voice = uniq(clip.audio.map(mapName)).filter((n) => !new RegExp(`@${n}(?![A-Za-z0-9_])`).test(out));
     return voice.length ? `${out.trimEnd()}\nVoices: ${voice.map((n) => `@${n}`).join(" ")}` : out;
   };
-  const text = draft ?? seed(base[TIMELINE_BLOCK] ?? "");
+  const text = draft ?? seed(clip.plain !== undefined ? renameIn(clip.plain) : (base[TIMELINE_BLOCK] ?? ""));
   const pre: Record<string, string> = { ...base, [TIMELINE_BLOCK]: text };
   // Tham chiếu chỉ tính từ @Tên trong mô tả (không đếm khối REFERENCES vì khối đó tự ghép từ các tham chiếu)
   const preFull = BLOCKS.filter((b) => b !== REFS_BLOCK).map((b) => pre[b] ?? "").join("\n");

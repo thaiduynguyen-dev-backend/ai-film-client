@@ -103,6 +103,7 @@ export function deriveEpisode(stored: Stored | null, ratio: string, runs: Record
     if (pr.scene) c.scene = pr.scene;
     if (pr.risk === "Thấp" || pr.risk === "Trung bình" || pr.risk === "Cao") c.risk = pr.risk;
     c.blocks = { ...pr.blocks };
+    if (pr.prompt && !Object.keys(pr.blocks).length) c.plain = pr.prompt;
     if (pr.warning) c.checks = [{ code: "NOTE", level: "WARN", msg: pr.warning, where: "Ghi chú của skill" }];
     pr.shots.forEach((sh, i) => {
       const m = sh.time.match(/([\d.,]+)\s*-\s*([\d.,]+)/);
