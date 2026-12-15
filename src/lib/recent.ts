@@ -34,6 +34,7 @@ export const openedLabel = (ts?: number) =>
 /** Sắp xếp: dự án mở gần đây nhất lên đầu. */
 export function useSortedProjects<T extends { id: string }>(projects: T[]): T[] {
   const opened = useOpened();
-  const sort = useCallback((l: T[]) => [...l].sort((a, b) => (opened[b.id] ?? 0) - (opened[a.id] ?? 0)), [opened]);
+  // Chưa mở lần nào thì dự án tạo sau (nằm sau trong danh sách gốc) lên trước
+  const sort = useCallback((l: T[]) => l.map((p, i) => ({ p, i })).sort((a, b) => (opened[b.p.id] ?? 0) - (opened[a.p.id] ?? 0) || b.i - a.i).map((x) => x.p), [opened]);
   return sort(projects);
 }

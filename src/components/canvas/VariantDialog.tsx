@@ -1,6 +1,6 @@
 "use client";
 
-import { Sparkles, X } from "lucide-react";
+import { Loader2, Sparkles, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Btn } from "@/components/ui";
 import { IMAGE_MODELS, imageModel, priceText, type ImageModelKey } from "@/lib/imageModels";
@@ -16,8 +16,11 @@ export type VariantInput = { prompt: string; useRef: boolean; ratio: string; mod
  * Tạo ảnh mới bằng Seedream từ một ảnh đã có: gõ prompt, chọn lấy ảnh gốc làm tham chiếu hay không.
  * Chỉ đóng bằng nút X, Hủy hoặc Esc (không đóng khi bấm ra ngoài).
  */
-export default function VariantDialog({ name, imageUrl, canRef, ratio: ratio0, model: model0, onSubmit, onClose }: {
+export default function VariantDialog({ name, type, desc, imageUrl, canRef, ratio: ratio0, model: model0, onSubmit, onClose }: {
   name: string;
+  /** Loại và mô tả sẵn của tài sản, để Agent viết prompt sát hơn */
+  type?: string;
+  desc?: string;
   imageUrl?: string;
   /** Ảnh gốc đã nằm trên R2 nên làm tham chiếu được */
   canRef: boolean;
@@ -39,6 +42,23 @@ export default function VariantDialog({ name, imageUrl, canRef, ratio: ratio0, m
   }, [onClose]);
 
   const ok = prompt.trim().length > 0;
+  const [ai, setAi] = useState(false);
+  const [aiErr, setAiErr] = useState("");
+  /** Nhờ Agent viết (hoặc viết lại) prompt ảnh từ ý ngắn đang gõ. Gọi Claude Haiku, vài phần trăm cent. */
+  const aiWrite = async () => {
+    setAi(true);
+    setAiErr("");
+    try {
+      const res = await fetch("/api/agent/image-prompt", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name, type, desc, idea: prompt, useRef, replace: mode === "replace", ratio }) });
+      const body = (await res.json().catch(() => null)) as { prompt?: string; message?: string | string[] } | null;
+      if (!res.ok || !body?.prompt) throw new Error(Array.isArray(body?.message) ? body!.message.join(", ") : (body?.message ?? `Lỗi ${res.status}`));
+      setPrompt(body.prompt);
+    } catch (e) {
+      setAiErr((e as Error).message);
+    } finally {
+      setAi(false);
+    }
+  };
 
   return (
     <div className="absolute inset-0 z-50 grid place-items-center bg-black/60 p-4 backdrop-blur-[3px]">
@@ -67,7 +87,10 @@ export default function VariantDialog({ name, imageUrl, canRef, ratio: ratio0, m
         </label>
 
         <label className="block text-[12.5px] text-muted">
-          Prompt ảnh mới <span className="text-subtle">(tiếng Anh cho sát, mô tả cả thứ cần giữ lẫn thứ cần đổi)</span>
+          <span className="flex items-center justify-between gap-2">
+            <span>Prompt ảnh mới <span className="text-subtle">(tiếng Anh cho sát, mô tả cả thứ cần giữ lẫn thứ cần đổi)</span></span>
+            <button type="button" onClick={() => void aiWrite()} disabled={ai} title="Gõ ý ngắn bằng tiếng Việt hoặc Anh rồi bấm: Agent viết thành prompt ảnh đầy đủ. Để trống thì Agent viết lại từ mô tả sẵn của tài sản. Tốn rất ít tiền Claude, chưa tạo ảnh." className="inline-flex shrink-0 items-center gap-1 rounded-md bg-accent/10 px-2 py-0.5 text-[12px] font-medium text-accent transition hover:bg-accent/20 disabled:opacity-60">{ai ? <Loader2 size={12} className="animate-spin" /> : <Sparkles size={12} />} {ai ? "Đang viết…" : "AI viết"}</button>
+          </span>
           <textarea
             autoFocus
             value={prompt}
@@ -77,6 +100,7 @@ export default function VariantDialog({ name, imageUrl, canRef, ratio: ratio0, m
             placeholder={useRef ? "Same woman, now in a red coat, full-body, plain grey studio background…" : "Full-body woman in a grey cardigan and jeans, plain grey studio background…"}
             className="mt-1 block w-full resize-y rounded-xl border border-line-strong bg-surface px-3 py-2 text-[14px] leading-relaxed text-fg outline-none focus:border-accent"
           />
+          {aiErr && <span className="mt-1 block text-[12px] text-err">{aiErr}</span>}
         </label>
 
         <div className="grid grid-cols-2 gap-3 text-[12.5px] text-muted">

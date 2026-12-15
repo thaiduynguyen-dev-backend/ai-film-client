@@ -1,5 +1,6 @@
 "use client";
 
+import { scriptContextOf, writeImagePrompt } from "@/lib/imagePrompt";
 import { useRef, useState } from "react";
 import { AlertOctagon, Check, Loader2, Mic, RotateCcw, ShieldAlert, Eye, Sparkles, Upload, X, Images } from "lucide-react";
 import { Badge, Btn, Card, Page, PageHeader, Segmented } from "@/components/ui";
@@ -36,7 +37,10 @@ function VoiceAudio({ file }: { file: NonNullable<Voice["file"]> }) {
 
 export default function Assets() {
   const { assets: list, voices } = useEpisode();
-  const { setAssetStatus, setAssetImage, setVoiceFile } = useImportedScript();
+  const { stored, setAssetStatus, setAssetImage, setVoiceFile, setImagePrompt } = useImportedScript();
+  const [writing, setWriting] = useState<ReadonlySet<string>>(() => new Set());
+  const confirmChain = useRef<Promise<unknown>>(Promise.resolve());
+  const [writingAll, setWritingAll] = useState(false);
   const { project } = useWorkspace();
   const fileInput = useRef<HTMLInputElement>(null);
   const singleInput = useRef<HTMLInputElement>(null);
@@ -53,7 +57,7 @@ export default function Assets() {
   const [audioTarget, setAudioTarget] = useState<Voice | null>(null);
   const [audioBusy, setAudioBusy] = useState(false);
   const toast = useToast();
-  const { generate, generating, overlay: genOverlay } = useGenerateAsset();
+  const { generate, generating } = useGenerateAsset();
   const [view, setView] = useState<{ key: string; name: string } | null>(null);
 
   const shown = filter === "Giọng" ? [] : list.filter((a) => filter === "Tất cả" || a.type === filter);
@@ -71,6 +75,47 @@ export default function Assets() {
     toast(status === "Đã duyệt"
       ? { title: `Đã duyệt ${targets.length} ảnh`, desc: skipped ? `${skipped} tài sản chưa có ảnh nên bỏ qua.` : "Ghi dữ liệu từ ảnh vào Thông tin cố định." }
       : { title: `Đã đánh dấu ${targets.length} ảnh cần tạo lại`, desc: "Thêm prompt sửa ở ghi chú duyệt.", tone: "warn" });
+  };
+
+  /** Duyệt hết mọi ảnh đang chờ duyệt (chỉ tài sản đã có ảnh; ảnh bị đánh dấu "Cần tạo lại" giữ nguyên) */
+  const waiting = list.filter((a) => a.image && a.status === "Chờ duyệt");
+  const approveAll = () => {
+    if (!waiting.length) return;
+    setAssetStatus(waiting.map((a) => a.name), "Đã duyệt");
+    setSel([]);
+    toast({ title: `Đã duyệt ${waiting.length} ảnh`, desc: "Ảnh đánh dấu Cần tạo lại và tài sản chưa có ảnh được giữ nguyên." });
+  };
+
+  /** Agent viết prompt ảnh cho một tài sản từ kịch bản, lưu vào kế hoạch ảnh. Trả về prompt, hoặc null nếu lỗi (đã báo). */
+  const writePrompt = async (a: Asset): Promise<string | null> => {
+    try {
+      const { desc, context } = scriptContextOf(stored?.data, a.name);
+      const p = await writeImagePrompt({ name: a.name, type: a.type, desc, context, ratio: a.ratio });
+      setImagePrompt(a.name, p);
+      return p;
+    } catch (e) {
+      toast({ title: `Agent chưa viết được prompt ${a.name}`, desc: (e as Error).message, tone: "error" });
+      return null;
+    }
+  };
+  /** Một nút: Agent viết prompt từ kịch bản rồi hỏi xác nhận (kèm giá) để Seedream tạo ảnh. Hủy ở bước xác nhận thì prompt vẫn được giữ. */
+  const aiMake = async (a: Asset) => {
+    if (writing.has(a.name) || generating.has(a.name)) return;
+    setWriting((s) => new Set(s).add(a.name));
+    const p = await writePrompt(a);
+    setWriting((s) => { const n = new Set(s); n.delete(a.name); return n; });
+    // Hộp xác nhận hiện lần lượt từng cái; sau khi xác nhận, ảnh tạo song song, không chờ nhau
+    if (p) confirmChain.current = confirmChain.current.then(() => generate({ ...a, prompt: p }).catch(() => undefined));
+  };
+  /** Agent viết prompt ảnh cho mọi tài sản chưa có prompt. Chỉ tốn tiền Claude rất ít, chưa tạo ảnh nào. */
+  const needPrompt = list.filter((a) => !a.prompt && !a.image);
+  const writeAll = async () => {
+    if (writingAll) return;
+    setWritingAll(true);
+    let ok = 0;
+    for (const a of needPrompt) { if (await writePrompt(a)) ok++; else break; }
+    setWritingAll(false);
+    if (ok) toast({ title: `Agent đã viết prompt ảnh cho ${ok} tài sản`, desc: "Xem và sửa ở màn Tạo ảnh. Bấm Tạo ảnh trên từng thẻ khi muốn Seedream vẽ (tốn tiền).", tone: "success" });
   };
 
   /** Tải nhiều ảnh: khớp theo tên file với tên tài sản (Nora.png vào Nora). Chọn đúng một thẻ và một ảnh thì gán thẳng cho thẻ đó. */
@@ -149,6 +194,8 @@ export default function Assets() {
         tag={pending ? <Badge tone="warn">{pending} chưa duyệt</Badge> : <Badge tone="ok">Đã duyệt hết</Badge>}
         actions={
           <>
+            {needPrompt.length > 0 && <Btn icon={writingAll ? Loader2 : Sparkles} disabled={writingAll} title="Agent đọc kịch bản và viết prompt ảnh cho các tài sản chưa có. Chưa tạo ảnh, chỉ tốn rất ít tiền Claude." onClick={() => void writeAll()}>{writingAll ? "Agent đang viết…" : `Agent viết prompt ảnh (${needPrompt.length})`}</Btn>}
+            <Btn icon={Check} disabled={!waiting.length} title={waiting.length ? "Duyệt mọi ảnh đang chờ duyệt" : "Không có ảnh nào đang chờ duyệt"} onClick={approveAll}>Duyệt tất cả{waiting.length ? ` (${waiting.length})` : ""}</Btn>
             <Btn variant="primary" icon={uploading ? Loader2 : Upload} disabled={uploading || list.length === 0 || !!blockReason} title={blockReason ? blockReason.charAt(0).toUpperCase() + blockReason.slice(1) : undefined} onClick={() => fileInput.current?.click()}>{uploading ? "Đang tải…" : "Tải ảnh lên"}</Btn>
             <input
               ref={singleInput}
@@ -231,7 +278,7 @@ export default function Assets() {
                       {a.prompt && (
                         <button
                           type="button"
-                          disabled={!!generating || !!blockReason}
+                          disabled={generating.has(a.name) || !!blockReason}
                           onClick={(e) => { e.stopPropagation(); void generate(a); }}
                           className="flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-black/65 px-2 py-1.5 text-[11.5px] font-medium text-white backdrop-blur-sm transition hover:bg-black/80 disabled:hidden"
                         >
@@ -260,10 +307,21 @@ export default function Assets() {
                     >
                       <Upload size={13} /> Tải ảnh lên
                     </button>
+                    {!a.prompt && (
+                      <button
+                        type="button"
+                        disabled={generating.has(a.name) || writing.has(a.name) || !!blockReason}
+                        title={blockReason ? blockReason.charAt(0).toUpperCase() + blockReason.slice(1) : "Agent đọc kịch bản, viết prompt ảnh rồi hỏi xác nhận để Seedream tạo ảnh (tốn tiền thật khi bạn xác nhận)"}
+                        onClick={(e) => { e.stopPropagation(); void aiMake(a); }}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-[12.5px] font-medium text-accent-ink shadow-sm transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40"
+                      >
+                        {writing.has(a.name) ? <Loader2 size={13} className="animate-spin" /> : <Sparkles size={13} />} {writing.has(a.name) ? "Agent đang viết…" : "AI tạo ảnh"}
+                      </button>
+                    )}
                     {a.prompt && (
                       <button
                         type="button"
-                        disabled={!!generating || !!blockReason}
+                        disabled={generating.has(a.name) || !!blockReason}
                         title={blockReason ? blockReason.charAt(0).toUpperCase() + blockReason.slice(1) : "Tạo ảnh bằng Seedream từ prompt ảnh của kịch bản (tốn tiền)"}
                         onClick={(e) => { e.stopPropagation(); void generate(a); }}
                         className="inline-flex items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-[12.5px] font-medium text-accent-ink shadow-sm transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40"
@@ -273,6 +331,7 @@ export default function Assets() {
                     )}
                   </div>
                 )}
+                {generating.has(a.name) && <div className="absolute inset-0 z-10 grid place-items-center rounded-lg bg-black/60 text-center text-[12px] font-medium text-white backdrop-blur-[1px]"><span className="flex flex-col items-center gap-1.5"><Loader2 size={20} className="animate-spin" />Seedream đang vẽ…</span></div>}
                 <span key={String(on)} className={`${on ? "pop " : ""}absolute left-2 top-2 flex h-5 w-5 items-center justify-center rounded-md border transition ${on ? "border-accent bg-accent text-accent-ink" : "border-white/30 bg-black/30 text-transparent group-hover:text-white/60"}`}>
                   <Check size={13} strokeWidth={3} />
                 </span>
@@ -338,7 +397,6 @@ export default function Assets() {
       </div>}
 
       {view && <ImageLightbox imageKey={view.key} name={view.name} onClose={() => setView(null)} />}
-      {genOverlay}
 
       {/* Sticky action bar */}
       <div className={`no-reveal fixed bottom-6 left-1/2 z-40 -translate-x-1/2 transition-all duration-300 lg:ml-[128px] ${sel.length ? "translate-y-0 opacity-100" : "pointer-events-none translate-y-6 opacity-0"}`}>
@@ -348,6 +406,7 @@ export default function Assets() {
           <Btn variant="ghost" size="sm" icon={X} onClick={() => setSel([])}>Bỏ chọn</Btn>
           <Btn variant="danger" size="sm" icon={RotateCcw} disabled={tooMany} onClick={() => set("Cần tạo lại")}>Cần tạo lại</Btn>
           <Btn variant="primary" size="sm" icon={Check} disabled={tooMany} onClick={() => set("Đã duyệt")}>Duyệt</Btn>
+          <Btn size="sm" icon={Check} disabled={!waiting.length} title="Duyệt mọi ảnh đang chờ duyệt, không cần chọn" onClick={approveAll}>Duyệt tất cả ({waiting.length})</Btn>
         </div>
       </div>
     </Page>

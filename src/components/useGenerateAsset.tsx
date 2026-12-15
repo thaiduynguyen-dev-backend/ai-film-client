@@ -1,7 +1,6 @@
 "use client";
 
-import { useCallback, useState, type ReactNode } from "react";
-import BusyOverlay from "./BusyOverlay";
+import { useCallback, useState } from "react";
 import { useAlert, useConfirm } from "./ConfirmDialog";
 import { useToast } from "./Toast";
 import { generateAssetImage } from "@/lib/assetImages";
@@ -12,16 +11,17 @@ import { useWorkspace } from "@/lib/workspace";
 
 /**
  * Tạo ảnh tài sản bằng Seedream từ prompt ảnh của kịch bản, dùng chung cho trang Tài sản và Canvas.
- * Trả về hàm generate và một phần giao diện (vòng xoay giữa màn hình) cần vẽ trong trang.
+ * Trả về hàm generate và tập tên các tài sản đang được tạo. Không chặn trang: bấm tạo nhiều ảnh cùng lúc được, mỗi thẻ tự hiện đang tạo.
  * Ảnh do model BytePlus tạo nên ít bị chặn "mặt người thật" hơn ảnh tải lên.
  */
-export function useGenerateAsset(): { generate: (a: Pick<Asset, "name" | "prompt" | "ratio" | "image">) => Promise<void>; generating: string | null; overlay: ReactNode } {
+export function useGenerateAsset(): { generate: (a: Pick<Asset, "name" | "prompt" | "ratio" | "image">) => Promise<void>; generating: ReadonlySet<string> } {
   const { project } = useWorkspace();
   const { setAssetImage } = useImportedScript();
   const toast = useToast();
   const ask = useConfirm();
   const alertErr = useAlert();
-  const [generating, setGenerating] = useState<string | null>(null);
+  const [generating, setGenerating] = useState<ReadonlySet<string>>(() => new Set());
+  const mark = (name: string, on: boolean) => setGenerating((s) => { const n = new Set(s); if (on) n.add(name); else n.delete(name); return n; });
   const [modelKey] = useImageModel();
 
   const generate = useCallback(async (a: Pick<Asset, "name" | "prompt" | "ratio" | "image">) => {
@@ -37,18 +37,22 @@ export function useGenerateAsset(): { generate: (a: Pick<Asset, "name" | "prompt
       confirmLabel: "Tạo ảnh",
     });
     if (!ok) return;
-    setGenerating(a.name);
+    if (generating.has(a.name)) return;
+    mark(a.name, true);
+    const prompt = a.prompt;
+    // Hàm trả về ngay sau khi bạn xác nhận; ảnh tạo nền, nhiều ảnh chạy song song
+    void (async () => {
     try {
-      const r = await generateAssetImage(project.id, a.name, a.prompt, a.ratio, modelKey);
+      const r = await generateAssetImage(project.id, a.name, prompt, a.ratio, modelKey);
       setAssetImage(a.name, { key: r.key, fileName: `${a.name}-seedream.png` });
       toast({ title: `Đã tạo ảnh ${a.name}`, desc: "Ảnh ở trạng thái Chờ duyệt. Xem rồi duyệt.", tone: "success" });
     } catch (e) {
       void alertErr({ title: `Không tạo được ảnh ${a.name}`, desc: "BytePlus hoặc máy chủ từ chối. Không bị tính phí.", detail: (e as Error).message });
     } finally {
-      setGenerating(null);
+      mark(a.name, false);
     }
-  }, [project.id, setAssetImage, toast, ask, alertErr, modelKey]);
+    })();
+  }, [project.id, setAssetImage, toast, ask, alertErr, modelKey, generating]);
 
-  const overlay = <BusyOverlay show={!!generating} title={`Đang tạo ảnh ${generating ?? ""}`} desc="Seedream đang vẽ, mất khoảng vài chục giây. Đừng đóng trang." />;
-  return { generate, generating, overlay };
+  return { generate, generating };
 }

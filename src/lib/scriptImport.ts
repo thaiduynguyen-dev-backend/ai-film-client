@@ -160,6 +160,20 @@ export function useImportedScript() {
       patch((s) => ({ ...s, assetCandidates: { ...(s.assetCandidates ?? {}), [name]: (s.assetCandidates?.[name] ?? []).filter((c) => c.key !== key) } })),
     setVoiceFile: (name: string, file: { key: string; fileName: string }) =>
       patch((s) => ({ ...s, voiceFiles: { ...(s.voiceFiles ?? {}), [name]: file } })),
+    /** Ghi prompt ảnh của một tài sản (Agent viết hoặc bạn sửa); chưa có dòng kế hoạch ảnh thì tạo mới */
+    setImagePrompt: (name: string, prompt: string) =>
+      patch((s) => {
+        const plans = s.data.imagePlans ?? [];
+        const has = plans.some((p) => p.name === name);
+        const asset = s.data.assets.find((a) => a.name === name);
+        return { ...s, data: { ...s.data, imagePlans: has ? plans.map((p) => (p.name === name ? { ...p, prompt } : p)) : [...plans, { type: asset?.type ?? "", name, usedFor: "", prompt, ratio: "", status: "" }] } };
+      }),
+    /** Ghi prompt clip do Agent viết (thay prompt cũ cùng mã clip) */
+    setPrompts: (ps: ImportedPrompt[]) =>
+      patch((s) => {
+        const codes = new Set(ps.map((p) => p.clip));
+        return { ...s, data: { ...s.data, prompts: [...(s.data.prompts ?? []).filter((p) => !codes.has(p.clip)), ...ps] } };
+      }),
     setAckErrors: (v: boolean) => patch((s) => ({ ...s, ackErrors: v })),
     clear: () => write(key, null),
   };

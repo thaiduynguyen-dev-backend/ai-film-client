@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { AtSign, Check, Download, FlaskConical, History, Music, Replace, Scissors, ExternalLink, Link2, Loader2, Mic, Save, Send, TriangleAlert, Undo2, X } from "lucide-react";
+import { AtSign, Check, Download, FlaskConical, History, Music, Replace, Scissors, ExternalLink, Link2, Loader2, Mic, Save, Send, Sparkles, TriangleAlert, Undo2, X } from "lucide-react";
 import { downloadUrl } from "@/lib/download";
 import { useMemo, useRef, useState } from "react";
 import { Badge, Btn } from "@/components/ui";
@@ -106,9 +106,12 @@ type Props = {
   prev?: { id: string; linked: boolean };
   onScene: (prevId: string) => void;
   scening?: boolean;
+  /** Nhờ Agent viết prompt cho clip theo các tham chiếu đã chọn */
+  onAi?: () => void;
+  aiBusy?: boolean;
 };
 
-export default function ClipPanel({ view, names, nextV, onClose, onDraft, onOpts, onLink, onUnlink, onSave, onSend, sending, onConfirm, onFinal, finalizing, finalCost, onEdit, onAudio, onHistory, onReplace, trim, prev, onScene, scening }: Props) {
+export default function ClipPanel({ view, names, nextV, onClose, onDraft, onOpts, onLink, onUnlink, onSave, onSend, sending, onConfirm, onFinal, finalizing, finalCost, onEdit, onAudio, onHistory, onReplace, trim, prev, onScene, scening, onAi, aiBusy }: Props) {
   const ta = useRef<HTMLTextAreaElement>(null);
   const [mention, setMention] = useState<{ from: number; q: string } | null>(null);
   const [hi, setHi] = useState(0);
@@ -269,7 +272,10 @@ export default function ClipPanel({ view, names, nextV, onClose, onDraft, onOpts
         <section>
           <div className="mb-1.5 flex items-center justify-between">
             <h3 className="text-[13px] font-semibold">{c.free || c.plain !== undefined ? "Prompt" : "Mô tả các shot"} <span className="font-normal text-subtle">{c.free || c.plain !== undefined ? "· dán hoặc gõ cả prompt, tiếng Anh" : "· khối Event Script, tiếng Anh"}</span></h3>
-            <button onClick={() => insert("")} className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[12px] text-muted transition hover:bg-surface-3 hover:text-fg"><AtSign size={12} /> Gọi</button>
+            <span className="flex items-center gap-1">
+              {onAi && <button onClick={onAi} disabled={aiBusy} title="Agent viết prompt cho clip này theo các tham chiếu đã chọn, tự kiểm và tự sửa. Chỉ tốn tiền Claude, không gửi video." className="inline-flex items-center gap-1 rounded-md bg-accent/10 px-2 py-0.5 text-[12px] font-medium text-accent transition hover:bg-accent/20 disabled:opacity-60">{aiBusy ? <Loader2 size={12} className="animate-spin" /> : <Sparkles size={12} />} {aiBusy ? "Agent đang viết…" : "AI viết"}</button>}
+              <button onClick={() => insert("")} className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[12px] text-muted transition hover:bg-surface-3 hover:text-fg"><AtSign size={12} /> Gọi</button>
+            </span>
           </div>
           <div className="relative">
           <textarea

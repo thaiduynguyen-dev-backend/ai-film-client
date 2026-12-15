@@ -24,7 +24,8 @@ import { buildEdges, buildNodes, clipNodeId, customNodeId, DIM, indexNames, view
 import { useCanvasState, type CustomKind, type CustomNode } from "@/lib/canvasState";
 import type { Clip } from "@/lib/domain";
 import { useEpisode } from "@/lib/episode";
-import { useImportedScript } from "@/lib/scriptImport";
+import { useImportedScript, type ImportedPrompt } from "@/lib/scriptImport";
+import { getClipRun, startClipRun } from "@/lib/clipWriter";
 import { clipRunOf, MOCK_VIDEO, useRuns } from "@/lib/runs";
 import { useArkMode } from "@/lib/arkMode";
 import { costOf, usd, type ModelId } from "@/lib/ark";
@@ -32,6 +33,7 @@ import { useAlert, useConfirm } from "@/components/ConfirmDialog";
 import BusyOverlay from "@/components/BusyOverlay";
 import TrialView from "@/components/TrialView";
 import { useGenerateAsset } from "@/components/useGenerateAsset";
+import { scriptContextOf, writeImagePrompt } from "@/lib/imagePrompt";
 import { useProject } from "@/lib/store";
 import { useWorkspace } from "@/lib/workspace";
 
@@ -151,12 +153,13 @@ function CanvasInner() {
   const ep = useEpisode();
   const { project, episode } = useWorkspace();
   const { versions, saveVersion } = useProject();
-  const { setAssetImage, setAssetStatus, setVoiceFile } = useImportedScript();
+  const { stored, setAssetImage, setAssetStatus, setVoiceFile, setPrompts, setImagePrompt } = useImportedScript();
   const cs0 = useCanvasState();
   const toast = useToast();
   const ask = useConfirm();
   const alertErr = useAlert();
-  const { generate: genAsset, generating, overlay: genOverlay } = useGenerateAsset();
+  const { generate: genAsset, generating } = useGenerateAsset();
+  const [writingImg, setWritingImg] = useState<ReadonlySet<string>>(new Set());
   const runs = useRuns();
   const arkMode = useArkMode();
   const { trims, setTrim } = useTrims();
@@ -747,10 +750,74 @@ ${raw}`,
       setFinalizing(null);
     }
   }, [viewMap, runs, toast, ask, alertErr, project.ratio]);
+  // Xác nhận khung cuối xong thì tự nối khung cuối gốc của BytePlus làm ảnh bối cảnh cho clip kế (nếu clip kế chưa tạo video và chưa nối),
+  // rồi mở clip kế để bạn xem prompt. Không gửi gì, không tốn tiền.
   const confirmLast = useCallback((id: string) => {
     runs.confirm(id);
-    toast({ title: `Đã xác nhận khung cuối ${id}`, desc: "Muốn dùng khung cuối làm ảnh tham chiếu cho clip khác thì chuột phải vào clip, chọn Chụp khung hình.", tone: "success" });
-  }, [runs, toast]);
+    const i = ep.clips.findIndex((c) => c.id === id);
+    const next = i >= 0 ? ep.clips[i + 1] : undefined;
+    const nv = next ? viewMap.get(next.id) : undefined;
+    if (!next || !nv || nv.clip.run?.videoUrl) {
+      toast({ title: `Đã xác nhận khung cuối ${id}`, desc: "Muốn dùng khung cuối làm ảnh tham chiếu cho clip khác thì chuột phải vào clip, chọn Chụp khung hình.", tone: "success" });
+      return;
+    }
+    const old = cs.saved.custom.find((c) => c.kind === "image" && c.file && c.from === `${id} · cuối`);
+    if (old) { if (!nv.refs.includes(old.name)) attachScene(next.id, old.name, id); }
+    else void shootFrame(id, "last", next.id);
+    setOpen(next.id);
+  }, [runs, toast, ep.clips, viewMap, cs, attachScene, shootFrame]);
+
+  /**
+   * Nhờ Agent viết prompt cho một clip theo đúng các tham chiếu bạn đã chọn (và mô tả bạn đang gõ), tự chạy bộ kiểm của skill và tự sửa.
+   * Chỉ viết vào ô prompt để bạn xem, không gửi video, không tự lưu phiên bản. Tốn tiền Claude (vài cent).
+   */
+  const [aiBusy, setAiBusy] = useState<string | null>(null);
+  const aiWrite = async (id: string) => {
+    const v = viewMap.get(id);
+    if (!v || aiBusy) return;
+    setAiBusy(id);
+    try {
+      const data = stored?.data;
+      const job = data?.clips.find((c) => c.clip === id);
+      const plain = v.clip.free || v.clip.plain !== undefined;
+      const refs = v.refs.map((n) => ({ n, i: names.get(n) })).filter((x): x is { n: string; i: NonNullable<typeof x.i> } => !!x.i);
+      const assets = refs.filter((x) => x.i.kind === "asset").map((x) => ({ name: x.n, type: x.i.asset?.type ?? "Đạo cụ", desc: x.i.asset?.prompt?.slice(0, 200) }));
+      const voices = refs.filter((x) => x.i.kind === "voice").map((x) => ({ name: x.n, who: x.n.replace(/Voice$/, "") }));
+      if (!assets.length && !voices.length) throw new Error("Chọn ít nhất một tham chiếu (nhân vật, bối cảnh...) cho clip trước, để Agent biết dùng gì.");
+      const seconds = Math.max(4, Math.min(15, Math.round(v.opts.dur ?? v.clip.dur)));
+      const run0 = await startClipRun({
+        ratio: project.ratio, picked: true, assets, voices,
+        clips: [{
+          clip: id, seconds, shots: job?.shots ?? v.clip.shots, scene: v.clip.scene || undefined, note: v.text.replace(/^Voices:.*$/gm, "").trim() || undefined,
+          beats: job && data ? data.beats.filter((b) => job.beats.includes(b.id)).map((b) => ({ text: b.text, dialogs: b.dialogs.map((d) => ({ speaker: d.speaker, quote: d.quote })) })) : [],
+        }],
+      });
+      let r = run0;
+      while (r.status === "running") {
+        await new Promise((res) => setTimeout(res, 3000));
+        r = await getClipRun(run0.id);
+      }
+      const c = r.clips[0];
+      if (r.status === "failed" || !c?.prompt) throw new Error(r.error ?? "Agent không viết được prompt.");
+      if (plain) cs.setDraft(id, c.prompt);
+      else {
+        const p: ImportedPrompt = {
+          clip: id, scene: v.clip.scene, seconds, shotCount: job?.shots ?? v.clip.shots, refs: c.refs, audio: c.audio, firstFrame: "", shots: [],
+          prompt: c.prompt, chars: c.prompt.length, blocks: c.blocks, dialogue: "", startState: "", endState: "", review: "Agent tự viết và tự kiểm",
+          warning: c.issues.map((i) => `${i.code} ${i.msg}`).join("; "), risk: "", rule: "",
+        };
+        setPrompts([p]);
+        cs.setDraft(id, null);
+      }
+      toast(c.state === "pass"
+        ? { title: `Agent đã viết prompt ${id}`, desc: `Qua bộ kiểm${c.rounds > 1 ? ` sau ${c.rounds - 1} lần sửa` : ""}. Bạn xem lại rồi gửi hoặc lưu.`, tone: "success" }
+        : { title: `Agent đã viết ${id}, còn ${c.issues.length} lỗi`, desc: c.issues.slice(0, 3).map((i) => `${i.code} ${i.msg}`).join(" · "), tone: "warn" });
+    } catch (e) {
+      toast({ title: "Agent chưa viết được", desc: (e as Error).message, tone: "error" });
+    } finally {
+      setAiBusy(null);
+    }
+  };
 
   const saveVer = () => {
     if (!openView) return;
@@ -802,6 +869,23 @@ ${raw}`,
   const fns = {
     openClip, pickImage, approve, send,
     genImage: (n: string) => { const a = names.get(n)?.asset; if (a) void genAsset(a); },
+    aiImage: (n: string) => {
+      const a = names.get(n)?.asset;
+      if (!a || writingImg.has(n) || generating.has(n)) return;
+      setWritingImg((s) => new Set(s).add(n));
+      void (async () => {
+        try {
+          const { desc, context } = scriptContextOf(stored?.data, n);
+          const p = await writeImagePrompt({ name: n, type: a.type, desc, context, ratio: a.ratio });
+          setImagePrompt(n, p);
+          setWritingImg((s) => { const x = new Set(s); x.delete(n); return x; });
+          await genAsset({ ...a, prompt: p }).catch(() => undefined);
+        } catch (e) {
+          setWritingImg((s) => { const x = new Set(s); x.delete(n); return x; });
+          toast({ title: `Agent chưa viết được prompt ${n}`, desc: (e as Error).message, tone: "error" });
+        }
+      })();
+    },
     pickAudio, rename,
     setText: (id: string, text: string) => cs.updateCustom(id, { text }),
     removeCustom: (id: string) => { cs.removeCustom(id); runs.clear(id); setOpen((o) => (o === id ? null : o)); },
@@ -817,6 +901,7 @@ ${raw}`,
       approve: (n: string) => f().approve(n),
       send: (id: string) => f().send(id),
       genImage: (n: string) => f().genImage(n),
+      aiImage: (n: string) => f().aiImage(n),
       pickAudio: (n: string) => f().pickAudio(n),
       rename: (n: string, next: string) => f().rename(n, next),
       setText: (id: string, text: string) => f().setText(id, text),
@@ -824,9 +909,11 @@ ${raw}`,
       variantOf: (n: string) => f().variantOf(n),
     };
   }, []);
+  // Node đang tạo ảnh: cả ảnh tạo lại từ prompt (hook) lẫn ảnh biến thể
+  const allGen = useMemo(() => new Set<string>([...genNames, ...generating, ...writingImg]), [genNames, generating, writingImg]);
   const ctx: CanvasCtxValue = useMemo(
-    () => ({ names, views: viewMap, open, related, busy, generating, custom: customMap, dropTarget: dropName, genNames, ...stable }),
-    [names, viewMap, open, related, busy, generating, customMap, dropName, genNames, stable],
+    () => ({ names, views: viewMap, open, related, busy, custom: customMap, dropTarget: dropName, genNames: allGen, ...stable }),
+    [names, viewMap, open, related, busy, customMap, dropName, allGen, stable],
   );
   const approved = ep.assets.filter((a) => a.status === "Đã duyệt").length;
   const ready = scriptViews.filter((v) => v.ready).length;
@@ -1023,7 +1110,7 @@ ${raw}`,
             )}
           </div>
         )}
-        {variant && variantInfo && <VariantDialog key={`va-${variant}`} name={variant} imageUrl={variantUrl ?? undefined} canRef={!!variantKey} ratio={project.ratio} model={imgModel} onSubmit={(v) => void submitVariant(v)} onClose={() => setVariant(null)} />}
+        {variant && variantInfo && <VariantDialog key={`va-${variant}`} name={variant} type={variantInfo.asset?.type} desc={variantInfo.asset?.prompt} imageUrl={variantUrl ?? undefined} canRef={!!variantKey} ratio={project.ratio} model={imgModel} onSubmit={(v) => void submitVariant(v)} onClose={() => setVariant(null)} />}
         {shoot && <VideoEditor key={`ve-${shoot.clip}`} clip={shoot.clip} url={shoot.url} trim={trims[shoot.clip]} busy={shooting} onShoot={(t) => void shootFrame(shoot.clip, t)} onTrim={(t) => { setTrim(shoot.clip, t); toast({ title: t ? `Đã cắt ${shoot.clip}: giữ ${t[0].toFixed(1)}s đến ${t[1].toFixed(1)}s` : `Đã bỏ cắt ${shoot.clip}`, desc: t ? "Ghép và xuất sẽ dùng đoạn này. Video gốc vẫn còn, cắt lại bất cứ lúc nào." : undefined, tone: "success" }); }} onClose={() => setShoot(null)} />}
         {hist && <HistoryDialog key={`hi-${hist}`} clip={hist} list={runs.runs[hist] ?? []} now={runs.now} mock={MOCK_VIDEO} onUse={(id) => runs.restore(hist, id)} onClose={() => setHist(null)} />}
         {openView && (
@@ -1039,6 +1126,8 @@ ${raw}`,
             onLink={(n) => linkTo(openView.clip.id, n)}
             onUnlink={(n) => unlinkFrom(openView.clip.id, n)}
             onSave={saveVer}
+            onAi={() => void aiWrite(openView.clip.id)}
+            aiBusy={aiBusy === openView.clip.id}
             onSend={() => send(openView.clip.id)}
             onConfirm={() => confirmLast(openView.clip.id)}
             onFinal={() => finalize(openView.clip.id)}
@@ -1082,7 +1171,6 @@ ${raw}`,
           </div>
         </div>
       )}
-      {genOverlay}
       <BusyOverlay show={!!busy} title={`Đang gửi ${busy ?? ""} lên BytePlus`} desc="Máy chủ đang ký link ảnh, audio và gửi lệnh, mất vài giây. Đừng bấm lại." />
       <BusyOverlay show={!!finalizing} title={`Đang gửi render bản cuối ${finalizing ?? ""}`} desc="Đang gửi lệnh lên BytePlus, mất vài giây." />
     </div>

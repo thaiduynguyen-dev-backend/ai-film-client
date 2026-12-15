@@ -102,18 +102,20 @@ export async function loadChat(id: string) {
 }
 
 /** Tạo cuộc chat từ ý tưởng, Agent trả lời tin đầu rồi mới xong. Trả về mã để chuyển trang; lỗi thì ném ra. */
-export async function createChat(idea: string, ratio: Chat["ratio"], opts: { mock?: boolean; skill?: string } = {}): Promise<string> {
-  const c = fromRaw(await api<Raw>("/chats", { method: "POST", body: JSON.stringify({ idea, ratio, mock: !!opts.mock, ...(opts.skill !== undefined ? { skill: opts.skill } : {}) }) }));
+export type Attach = { name: string; content: string };
+
+export async function createChat(idea: string, ratio: Chat["ratio"], opts: { mock?: boolean; skill?: string; files?: Attach[] } = {}): Promise<string> {
+  const c = fromRaw(await api<Raw>("/chats", { method: "POST", body: JSON.stringify({ idea, ratio, mock: !!opts.mock, ...(opts.skill !== undefined ? { skill: opts.skill } : {}), ...(opts.files?.length ? { files: opts.files } : {}) }) }));
   upsert(c);
   return c.id;
 }
 
 /** Gửi tin và chờ Agent trả lời. Tin của bạn hiện ngay; lỗi thì tin hiện ra bị gỡ lại và ném lỗi. */
-export async function sendMessage(id: string, text: string): Promise<void> {
+export async function sendMessage(id: string, text: string, files: Attach[] = []): Promise<void> {
   const before = state.byId[id];
-  if (before) upsert({ ...before, messages: [...before.messages, { id: `tmp-${Date.now()}`, role: "user", text, at: Date.now() }] });
+  if (before) upsert({ ...before, messages: [...before.messages, { id: `tmp-${Date.now()}`, role: "user", text, at: Date.now(), ...(files.length ? { files } : {}) }] });
   try {
-    upsert(fromRaw(await api<Raw>(`/chats/${id}/messages`, { method: "POST", body: JSON.stringify({ text }) })));
+    upsert(fromRaw(await api<Raw>(`/chats/${id}/messages`, { method: "POST", body: JSON.stringify({ text, ...(files.length ? { files } : {}) }) })));
   } catch (e) {
     if (before) upsert(before);
     throw e;

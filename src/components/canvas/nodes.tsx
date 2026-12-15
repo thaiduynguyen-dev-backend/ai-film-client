@@ -127,7 +127,7 @@ export const CImageNode = memo(function CImageNode({ data, selected }: NodeProps
 });
 
 function AssetCard({ name, selected = false }: { name: string; selected?: boolean }) {
-  const { names, open, related, pickImage, approve, busy, removeCustom, genImage, generating, dropTarget, variantOf, genNames } = useCanvas();
+  const { names, open, related, pickImage, approve, busy, removeCustom, genImage, aiImage, dropTarget, variantOf, genNames } = useCanvas();
   const dl = useDownload();
   const info = names.get(name);
   const a = info?.asset;
@@ -170,7 +170,7 @@ function AssetCard({ name, selected = false }: { name: string; selected?: boolea
               {a.prompt && (
                 <button
                   onClick={(e) => { e.stopPropagation(); genImage(a.name); }}
-                  disabled={!!generating}
+                  disabled={gen}
                   title="Tạo lại bằng Seedream (tốn tiền)"
                   aria-label="Tạo lại ảnh"
                   className="inline-flex flex-1 items-center justify-center gap-1 rounded-md bg-black/65 py-1 text-[11px] font-medium text-white backdrop-blur transition hover:bg-black/80 disabled:opacity-50"
@@ -209,11 +209,23 @@ function AssetCard({ name, selected = false }: { name: string; selected?: boolea
               <span
                 role="button"
                 tabIndex={0}
-                onClick={(e) => { e.stopPropagation(); if (!generating) genImage(a.name); }}
-                onKeyDown={(e) => { if (e.key === "Enter" && !generating) { e.stopPropagation(); genImage(a.name); } }}
+                onClick={(e) => { e.stopPropagation(); if (!gen) genImage(a.name); }}
+                onKeyDown={(e) => { if (e.key === "Enter" && !gen) { e.stopPropagation(); genImage(a.name); } }}
                 className="mt-0.5 inline-flex items-center gap-1 rounded-md bg-accent px-2 py-0.5 text-[11px] font-medium text-accent-ink hover:brightness-110"
               >
                 <Sparkles size={11} /> Tạo ảnh
+              </span>
+            )}
+            {!a.prompt && !loading && !mine && (
+              <span
+                role="button"
+                tabIndex={0}
+                title="Agent viết prompt ảnh từ kịch bản, rồi hỏi xác nhận trước khi Seedream vẽ (tốn tiền)"
+                onClick={(e) => { e.stopPropagation(); aiImage(a.name); }}
+                onKeyDown={(e) => { if (e.key === "Enter") { e.stopPropagation(); aiImage(a.name); } }}
+                className="mt-0.5 inline-flex items-center gap-1 rounded-md bg-accent px-2 py-0.5 text-[11px] font-medium text-accent-ink hover:brightness-110"
+              >
+                <Sparkles size={11} /> AI tạo ảnh
               </span>
             )}
           </button>

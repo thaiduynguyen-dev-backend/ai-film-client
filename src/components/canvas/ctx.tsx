@@ -17,8 +17,8 @@ export type CanvasCtxValue = {
   approve: (name: string) => void;
   /** Tạo (hoặc tạo lại) ảnh tài sản bằng Seedream từ prompt ảnh của kịch bản */
   genImage: (name: string) => void;
-  /** Tên tài sản đang được tạo ảnh */
-  generating: string | null;
+  /** Agent viết prompt ảnh từ kịch bản rồi hỏi xác nhận để Seedream tạo ảnh */
+  aiImage: (name: string) => void;
   send: (id: string) => void;
   busy: string | null;
   /** Node bạn tự tạo, theo id */

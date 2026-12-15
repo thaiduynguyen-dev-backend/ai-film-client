@@ -128,7 +128,9 @@ export function viewOfClip(
   const preFull = BLOCKS.filter((b) => b !== REFS_BLOCK).map((b) => pre[b] ?? "").join("\n");
 
   const mentioned = uniq(Array.from(preFull.matchAll(MENTION), (m) => m[1])).filter((n) => names.has(n));
-  const refs = mentioned;
+  // Chưa có chữ nào thì nối sẵn theo kịch bản (tài sản nằm trong cảnh của clip), để AI viết hoặc người soạn có sẵn tham chiếu
+  const fromScript = !preFull.trim() ? uniq([...clip.refs.map(mapName), ...clip.audio.map(mapName)]).filter((n) => names.has(n)) : [];
+  const refs = mentioned.length ? mentioned : fromScript;
 
   // Khối REFERENCES tự ghép theo tham chiếu đã nối (clip tự tạo không có 12 khối nên bỏ qua)
   const refsBlock = free ? "" : composeReferences(base[REFS_BLOCK] ?? "", refs, names);

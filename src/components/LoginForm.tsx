@@ -3,9 +3,7 @@
 import { useCallback, useRef, useState } from "react";
 import Logo from "./Logo";
 import { GOOGLE_MODE, exchangeSession, firebaseSignOut, signInWithGoogle } from "@/lib/firebase";
-import {
-  ArrowRight, Check, ClipboardCheck, Clapperboard, Eye, EyeOff, Lock, Mail, ScanFace, ShieldCheck, Loader2,
-} from "lucide-react";
+import { ArrowRight, Check, ClipboardCheck, Eye, EyeOff, Lock, Mail, ShieldCheck, Loader2, Sparkles, Waypoints } from "lucide-react";
 
 function GoogleIcon() {
   return (
@@ -19,9 +17,9 @@ function GoogleIcon() {
 }
 
 const features = [
-  { icon: Clapperboard, text: "12-block prompt editor with automatic checks" },
-  { icon: ClipboardCheck, text: "Approval gates before any clip is sent to the API" },
-  { icon: ScanFace, text: "Real last frames that chain clips seamlessly" },
+  { icon: Sparkles, text: "AI agent writes scripts and clip prompts, then checks them" },
+  { icon: Waypoints, text: "Characters, props and voices linked by @name on one canvas" },
+  { icon: ClipboardCheck, text: "You approve every step before a paid clip is sent" },
 ];
 
 function Preview() {
@@ -290,7 +288,7 @@ export default function LoginForm() {
               <span className="h-1.5 w-1.5 rounded-full bg-white" /> Internal · Affica Global Technology
             </span>
             <h2 className="mt-5 text-[36px] font-bold leading-[1.12] tracking-tight [text-wrap:balance]">
-              Script to screen, all in one place.
+              From idea to final cut, all in one place.
             </h2>
 
             <ul className="stagger mt-7 space-y-3.5">
