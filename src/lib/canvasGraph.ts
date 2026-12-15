@@ -147,7 +147,8 @@ export function viewOfClip(
   if (free) { if (!text.trim()) blockers.push("Chưa có prompt"); }
   else if (missing.length === BLOCKS.length) blockers.push("Chưa có prompt");
   else if (missing.length) blockers.push(`Prompt thiếu khối: ${missing.join(", ")}`);
-  if (chars > LIMITS.charLimit) blockers.push(`Prompt dài ${chars.toLocaleString("vi-VN")} ký tự, vượt ${LIMITS.charLimit.toLocaleString("vi-VN")}`);
+  // Chỉ cảnh báo, không chặn gửi: giới hạn này là khuyến nghị, nếu BytePlus từ chối thật thì lỗi sẽ hiện sau khi gửi (không tốn tiền)
+  if (chars > LIMITS.charLimit) warnings.push(`Prompt dài ${chars.toLocaleString("vi-VN")} ký tự, vượt mức khuyến nghị ${LIMITS.charLimit.toLocaleString("vi-VN")}. Vẫn gửi được, nhưng prompt càng dài càng dễ lệch`);
 
   const assetRefs = refs.map((n) => names.get(n)).filter((x): x is NameInfo => !!x && x.kind === "asset");
   const noImage = assetRefs.filter((x) => !x.asset?.image).map((x) => x.asset!.name);

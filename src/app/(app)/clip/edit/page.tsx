@@ -68,7 +68,7 @@ function ClipsEditor({ initial, allShots }: { initial: Clip[]; allShots: Shot[] 
   const warns = clip.checks.filter((c) => c.level === "WARN");
   const parent = clip.dependsOn ? list.find((c) => c.id === clip.dependsOn) : undefined;
   const parentLocked = !!parent && parent.status !== "Thành công";
-  const canSend = !over && errors.length === 0 && !parentLocked;
+  const canSend = errors.length === 0 && !parentLocked;
   const shots = allShots.filter((x) => x.clip === clip.id);
 
   const edit = (block: string, value: string) =>
@@ -190,7 +190,7 @@ function ClipsEditor({ initial, allShots }: { initial: Clip[]; allShots: Shot[] 
                 </button>
               ))}
             </div>
-            {over && <p className="mt-2 text-xs text-err">Vượt giới hạn {fmt(LIMITS.charLimit)} ký tự. Rút gọn bớt: prompt ngắn (khoảng 3.400 ký tự) cho khung đúng hơn prompt dài.</p>}
+            {over && <p className="mt-2 text-xs text-warn">Vượt mức khuyến nghị {fmt(LIMITS.charLimit)} ký tự (vẫn gửi được). Nên rút gọn: prompt ngắn (khoảng 3.400 ký tự) cho khung đúng hơn prompt dài.</p>}
           </div>
 
           {/* Blocks */}

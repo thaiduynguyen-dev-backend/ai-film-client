@@ -132,7 +132,7 @@ export default function Composer({ clip, shots, text, onText, total, words, over
   };
 
   /* ----- Nút chính theo trạng thái ----- */
-  const blocked = emptyPrompt || over || errors.length > 0 || spec.length > 0;
+  const blocked = emptyPrompt || errors.length > 0 || spec.length > 0;
   const primary = (() => {
     if (clip.status === "Đang chạy") return <Btn variant="primary" disabled icon={Clock}>Đang chạy…</Btn>;
     if (parentLocked && parent) return <Link href={`/clip/confirm?clip=${parent.id}`}><Btn variant="primary" icon={CircleCheck}>Duyệt khung cuối {parent.id} trước</Btn></Link>;
@@ -346,7 +346,7 @@ export default function Composer({ clip, shots, text, onText, total, words, over
         <ul className="space-y-1.5">
           {emptyPrompt && <Note tone="warn" text="Chưa có prompt. Gõ mô tả các shot ở trên, hoặc mở tab Prompt để soạn đủ 12 khối, rồi mới gửi được." />}
           {parentLocked && parent && <Note tone="err" text={`Khung cuối thật của ${parent.id} chưa được xác nhận. Clip này nối từ đó nên chưa gửi được.`} />}
-          {over && <Note tone="err" text={`Tổng ${fmt(total)} ký tự, vượt giới hạn ${fmt(LIMITS.charLimit)}. Rút gọn bớt: prompt ngắn (khoảng 3.400 ký tự) cho khung đúng hơn prompt dài.`} />}
+          {over && <Note tone="warn" text={`Tổng ${fmt(total)} ký tự, vượt mức khuyến nghị ${fmt(LIMITS.charLimit)} (vẫn gửi được). Nên rút gọn: prompt ngắn (khoảng 3.400 ký tự) cho khung đúng hơn prompt dài.`} />}
           {spec.map((t) => <Note key={t} tone="err" code="ARK" text={t} />)}
           {errors.map((k, i) => <Note key={"e" + i} tone="err" code={k.code} text={k.msg} where={k.where} />)}
           {nWarn > 0 && (
