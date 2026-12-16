@@ -103,7 +103,7 @@ type Props = {
   /** Đoạn giữ lại sau khi cắt, nếu đã cắt */
   trim?: [number, number];
   /** Clip ngay trước đã có video: cho lấy ảnh cuối của nó làm bối cảnh */
-  prev?: { id: string; linked: boolean };
+  prev?: { id: string; linked: boolean; ready: boolean };
   onScene: (prevId: string) => void;
   scening?: boolean;
   /** Nhờ Agent viết prompt cho clip theo các tham chiếu đã chọn */
@@ -254,7 +254,8 @@ export default function ClipPanel({ view, names, nextV, onClose, onDraft, onOpts
               <div className="flex items-center gap-1 text-[12.5px] font-semibold">Bắt nhịp theo clip trước ({prev.id})<Hint k="c.lastFrame" size={13} /></div>
               <p className="mt-0.5 text-[11.5px] leading-snug text-muted">Lấy khung cuối {prev.id} làm ảnh bối cảnh: model thấy ai đứng đâu, nền ra sao rồi tiếp từ đó. Ảnh nhân vật riêng lẻ không cho biết vị trí, nên các shot trung và rộng hay bị lệch.</p>
               <p className="mt-1.5 rounded-md bg-surface/70 px-2 py-1.5 text-[11.5px] leading-snug text-muted"><b className="font-semibold text-fg">Lưu ý:</b> tool lấy <b className="font-semibold text-fg">khung cuối gốc do BytePlus trả về</b>, không chụp lại từ video. Ảnh chụp lại từ video bị BytePlus coi là mặt người thật và chặn.</p>
-              <Btn size="sm" icon={scening ? Loader2 : Link2} disabled={!!scening} onClick={() => onScene(prev.id)} className="mt-2">
+              {!prev.ready && <p className="mt-1.5 rounded-md bg-warn/10 px-2 py-1.5 text-[11.5px] leading-snug text-warn"><b className="font-semibold">{prev.id} chưa tạo xong nên chưa có khung cuối.</b> Gửi song song bây giờ thì clip này không biết nhân vật đứng đâu, dễ lệch cảnh. Chờ {prev.id} xong, xác nhận khung cuối rồi mới gửi sẽ liền mạch hơn.</p>}
+              <Btn size="sm" icon={scening ? Loader2 : Link2} disabled={!!scening || !prev.ready} onClick={() => onScene(prev.id)} className="mt-2">
                 {scening ? "Đang lấy…" : prev.linked ? "Lấy lại khung cuối làm bối cảnh" : "Dùng khung cuối làm bối cảnh"}
               </Btn>
               {prev.linked && <span className="ml-2 text-[11.5px] text-ok">Đã nối</span>}

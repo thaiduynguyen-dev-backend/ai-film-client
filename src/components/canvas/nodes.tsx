@@ -1,7 +1,7 @@
 "use client";
 
 import { Handle, Position, type NodeProps } from "@xyflow/react";
-import { Check, Download, Eye, Film, ImagePlus, Layers, Loader2, Mic, Pencil, Send, Sparkles, Trash2, TriangleAlert, Type } from "lucide-react";
+import { Check, Download, Eye, Film, ImagePlus, Layers, Loader2, Mic, Pencil, Scissors, Send, Sparkles, Trash2, TriangleAlert, Type } from "lucide-react";
 import { memo, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { useToast } from "@/components/Toast";
@@ -264,7 +264,7 @@ export const CAudioNode = memo(function CAudioNode({ data }: NodeProps) {
 });
 
 function VoiceCard({ name, selected = false }: { name: string; selected?: boolean }) {
-  const { names, open, related, pickAudio, removeCustom, busy, dropTarget } = useCanvas();
+  const { names, open, related, pickAudio, trimAudio, removeCustom, busy, dropTarget } = useCanvas();
   const dl = useDownload();
   const info = names.get(name);
   const v = info?.voice;
@@ -287,6 +287,7 @@ function VoiceCard({ name, selected = false }: { name: string; selected?: boolea
           <div className="text-[11px] text-muted">{mine ? "Audio tự tải lên" : `Giọng của ${v.who}`}</div>
         </div>
         {url && v.file && <button onClick={(e) => { e.stopPropagation(); void dl(url, `${v.name}.${extOf(v.file?.fileName, "wav")}`); }} title="Tải xuống" aria-label="Tải xuống" className="nodrag nopan grid h-6 w-6 shrink-0 place-items-center rounded-md text-muted transition hover:bg-surface-3 hover:text-accent"><Download size={13} /></button>}
+        {v.file && <button onClick={(e) => { e.stopPropagation(); trimAudio(v.name); }} title="Cắt ngắn audio" aria-label="Cắt ngắn audio" className="nodrag nopan grid h-6 w-6 shrink-0 place-items-center rounded-md text-muted transition hover:bg-surface-3 hover:text-accent"><Scissors size={13} /></button>}
         {v.file && <button onClick={(e) => { e.stopPropagation(); pickAudio(v.name); }} title="Đổi file audio" aria-label="Đổi file audio" className="nodrag nopan grid h-6 w-6 shrink-0 place-items-center rounded-md text-muted transition hover:bg-surface-3 hover:text-accent"><Pencil size={12} /></button>}
         {mine && <button onClick={(e) => { e.stopPropagation(); removeCustom(mine.id); }} title="Xóa node" aria-label="Xóa node" className="nodrag nopan grid h-6 w-6 shrink-0 place-items-center rounded-md text-muted transition hover:bg-err/10 hover:text-err"><Trash2 size={13} /></button>}
       </div>

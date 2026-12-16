@@ -44,10 +44,6 @@ const STEPS: Step[] = [
     n: 8, title: "Ghép và xuất cả tập", where: "Ghép và xuất", href: "/assemble",
     body: <>Khi đủ clip, trang Ghép và xuất cho xem lần lượt cả tập, chọn bản của từng clip rồi xuất ra một file video. Canvas cũng hiện nút tắt sang đây khi đã đủ clip.</>,
   },
-  {
-    n: 9, title: "Ghi Sổ chuẩn để viết tập sau", where: "Sổ chuẩn", href: "/notes/ledger",
-    body: <>Video thật luôn thắng kịch bản: điều gì xảy ra trên màn hình thì ghi vào Sổ chuẩn (diễn biến, đạo cụ, vị trí…). Tab Yêu cầu kịch bản của file xlsx dùng sổ này để viết tập tiếp theo cho khớp.</>,
-  },
 ];
 
 const CANVAS_TIPS: { icon: ReactNode; title: string; body: ReactNode }[] = [

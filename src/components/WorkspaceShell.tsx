@@ -49,10 +49,11 @@ const TREE: { name: string; items: TreeItem[] }[] = [
     { label: "Thông tin cố định", href: "/prepare/info" },
   ] },
   { name: "Clip", items: [{ label: "Soạn clip và prompt", href: "/clip/edit", prefix: "/clip" }] },
-  { name: "Sổ chuẩn", items: [
-    { label: "Sổ chuẩn và tập sau", href: "/notes/ledger" },
-    { label: "Nhật ký", href: "/notes/log" },
-  ] },
+  // TẠM ẨN nhóm Sổ chuẩn (trang /notes/* vẫn còn, chỉ không hiện ở cây tài liệu)
+  // { name: "Sổ chuẩn", items: [
+  //   { label: "Sổ chuẩn và tập sau", href: "/notes/ledger" },
+  //   { label: "Nhật ký", href: "/notes/log" },
+  // ] },
 ];
 
 const DOC_PREFIX = ["/prepare", "/clip", "/notes"];
@@ -169,8 +170,14 @@ export default function WorkspaceShell({ children }: { children: ReactNode }) {
         {/* Giữa: tab */}
         <nav className={`${pill} order-last mx-auto max-w-full gap-0.5 p-1 sm:gap-1 xl:absolute xl:left-1/2 xl:order-none xl:mx-0 xl:-translate-x-1/2`} aria-label="Khu vực làm việc">
           {tabs.map((t) => (
-            <Link key={t.href} href={t.href} aria-current={t.on ? "page" : undefined} className={`flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 text-[13px] max-[360px]:[&>svg]:hidden sm:px-3.5 sm:text-[13.5px] font-medium transition ${t.on ? "bg-accent text-accent-ink shadow-[0_6px_16px_-8px_var(--accent)]" : "text-muted hover:text-fg"}`}>
+            <Link key={t.href} href={t.href} aria-current={t.on ? "page" : undefined} className={`flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 text-[13px] max-[360px]:[&>svg]:hidden sm:px-3.5 sm:text-[13.5px] font-medium transition ${t.on ? "bg-accent text-accent-ink shadow-[0_6px_16px_-8px_var(--accent)]" : t.href === "/canvas" ? "font-bold text-white hover:bg-surface-3" : "text-muted hover:text-fg"}`}>
               <t.icon size={15} />{t.label}
+              {!t.on && t.href === "/canvas" && (
+                <span aria-hidden className="relative -mt-3 ml-0.5 flex h-2 w-2">
+                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-accent opacity-75" />
+                  <span className="relative inline-flex h-2 w-2 rounded-full bg-accent" />
+                </span>
+              )}
             </Link>
           ))}
           <Popover trigger={({ open, toggle }) => <button onClick={toggle} aria-label="Thêm" aria-expanded={open} className={`flex h-8 w-8 items-center justify-center rounded-xl transition ${moreOn ? "bg-surface-3 text-fg" : "text-muted hover:text-fg"}`}><MoreHorizontal size={17} /></button>}>

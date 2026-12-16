@@ -82,6 +82,32 @@ export async function saveLastFrameAsset(project: string, taskId: string, name: 
 export const MAX_AUDIO_BYTES = 15 * 1024 * 1024;
 
 /** Kiểm audio giọng ở trình duyệt: WAV hoặc MP3, tối đa 15 MB (giới hạn của BytePlus). */
+/** Đường dẫn tạm của một file trên R2; null nếu không lấy được. */
+export async function audioUrl(key: string): Promise<string | null> {
+  try {
+    const r = await fetch(`/api/assets/url?key=${encodeURIComponent(key)}`);
+    return r.ok ? ((await r.json()) as { url: string }).url : null;
+  } catch { return null; }
+}
+
+/** Thời lượng (giây) của file audio đã lưu trên R2, đọc từ metadata; null nếu không đọc được. */
+export async function audioSeconds(key: string): Promise<number | null> {
+  try {
+    const r = await fetch(`/api/assets/url?key=${encodeURIComponent(key)}`);
+    if (!r.ok) return null;
+    const { url } = (await r.json()) as { url: string };
+    return await new Promise<number | null>((res) => {
+      const a = new Audio();
+      a.preload = "metadata";
+      const done = (v: number | null) => { a.src = ""; res(v); };
+      a.onloadedmetadata = () => done(Number.isFinite(a.duration) ? a.duration : null);
+      a.onerror = () => done(null);
+      setTimeout(() => done(null), 8000);
+      a.src = url;
+    });
+  } catch { return null; }
+}
+
 export function checkAudio(file: File): string | null {
   const okType = /^audio\/(wav|x-wav|wave|mpeg|mp3)$/.test(file.type) || /\.(wav|mp3)$/i.test(file.name);
   if (!okType) return "chỉ nhận audio WAV hoặc MP3";

@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tích hợp Agent vào Affica Film Tool</title>
+<style>
+  :root { --bg:#0c111b; --card:#131a28; --card2:#182133; --line:#243049; --fg:#e8edf7; --muted:#9aa7bf; --accent:#2f8cff; --ok:#3ecf8e; --warn:#f5b941; --err:#ef6a6a; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:15px/1.65 -apple-system,"Segoe UI",Roboto,sans-serif; }
+  .wrap { max-width:960px; margin:0 auto; padding:40px 24px 90px; }
+  h1 { font-size:30px; margin:0 0 6px; letter-spacing:-.01em; }
+  h2 { font-size:21px; margin:46px 0 12px; padding-top:18px; border-top:1px solid var(--line); }
+  h3 { font-size:16px; margin:24px 0 8px; color:#fff; }
+  p { margin:8px 0; }
+  .sub { color:var(--muted); margin-bottom:22px; }
+  .toc { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px 20px; columns:2; column-gap:30px; }
+  .toc a { display:block; color:var(--accent); text-decoration:none; padding:2px 0; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:16px 20px; margin:14px 0; }
+  .card h3 { margin-top:0; }
+  .tag { display:inline-block; font-size:12px; font-weight:600; padding:2px 9px; border-radius:99px; margin-right:6px; }
+  .t-ok { background:rgba(62,207,142,.15); color:var(--ok); }
+  .t-warn { background:rgba(245,185,65,.15); color:var(--warn); }
+  .t-err { background:rgba(239,106,106,.15); color:var(--err); }
+  .t-blue { background:rgba(47,140,255,.15); color:var(--accent); }
+  pre { background:#0a0f19; border:1px solid var(--line); border-radius:10px; padding:12px 14px; overflow:auto; font:12.5px/1.6 ui-monospace,Consolas,monospace; color:#d7e2f7; white-space:pre-wrap; }
+  code { background:#0a0f19; border:1px solid var(--line); border-radius:6px; padding:1px 6px; font:12.5px ui-monospace,Consolas,monospace; }
+  table { width:100%; border-collapse:collapse; margin:10px 0; font-size:14px; }
+  th, td { text-align:left; padding:9px 12px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--muted); font-size:12px; text-transform:uppercase; letter-spacing:.06em; }
+  td.n { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .flow { display:flex; flex-wrap:wrap; gap:8px; align-items:stretch; margin:14px 0; }
+  .step { flex:1 1 150px; background:var(--card2); border:1px solid var(--line); border-radius:12px; padding:10px 12px; font-size:13.5px; }
+  .step b { display:block; margin-bottom:3px; }
+  .arrow { align-self:center; color:var(--muted); }
+  .note { border-left:3px solid var(--warn); background:rgba(245,185,65,.07); padding:10px 14px; border-radius:0 10px 10px 0; margin:12px 0; }
+  .good { border-left-color:var(--ok); background:rgba(62,207,142,.07); }
+  .bad { border-left-color:var(--err); background:rgba(239,106,106,.07); }
+  ul { padding-left:22px; } li { margin:4px 0; }
+  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+  @media (max-width:720px){ .grid2{grid-template-columns:1fr} .toc{columns:1} }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h1>Tích hợp Agent vào Affica Film Tool</h1>
+<p class="sub">Tài liệu để đọc: Agent làm gì, prompt viết ra sao, tốn bao nhiêu tiền, tư duy thiết kế, và những gì cần nắm để tự sửa hoặc mở rộng. Cập nhật ngày 16/12/2026 theo code hiện tại.</p>
+
+<div class="toc">
+  <a href="#tong-quan">1. Tổng quan và tư duy</a>
+  <a href="#luong">2. Luồng chạy từ chat đến clip</a>
+  <a href="#code">3. Cách tích hợp trong code</a>
+  <a href="#agent">4. Bốn việc Agent đang làm</a>
+  <a href="#prompt">5. Các prompt thật trong code</a>
+  <a href="#gia">6. Giá và cách tính tiền</a>
+  <a href="#kt">7. Kiến thức cần nắm</a>
+  <a href="#han-che">8. Hạn chế và chưa làm</a>
+  <a href="#file">9. Bản đồ file</a>
+</div>
+
+<h2 id="tong-quan">1. Tổng quan và tư duy</h2>
+<p>Agent trong tool này <b>không phải một con bot tự làm hết</b>. Nó là Claude được gọi ở vài điểm cố định của quy trình, mỗi điểm một việc nhỏ, có đầu vào đầu ra rõ, có kiểm tra, và <b>luôn để người duyệt trước khi tốn tiền thật</b> (gửi video, tạo ảnh).</p>
+
+<div class="grid2">
+  <div class="card"><h3>Nguyên tắc 1: Agent viết, người duyệt</h3>
+    <p>Agent được tự viết kịch bản, prompt clip, prompt ảnh. Agent <b>không</b> tự duyệt khâu, không tự gửi video lên BytePlus, không tự tạo ảnh. Chỗ tốn tiền thật luôn qua hộp xác nhận có giá.</p></div>
+  <div class="card"><h3>Nguyên tắc 2: Có bộ kiểm máy, không tin lời Agent</h3>
+    <p>Prompt clip chạy qua script Python của skill (<code>kiem_mau_vang.py</code>, mã M01 đến M19). Có lỗi thì bắt Agent sửa tối đa vài vòng. Kết quả "đạt" do máy chấm, không phải do Claude tự nhận.</p></div>
+  <div class="card"><h3>Nguyên tắc 3: Dùng model rẻ cho việc nhỏ</h3>
+    <p>Chat và prompt ảnh dùng Haiku (rất rẻ). Chỉ khâu viết prompt clip dùng model mạnh hơn vì khó và quyết định chất lượng video.</p></div>
+  <div class="card"><h3>Nguyên tắc 4: Không bịa, hỏi khi mơ hồ</h3>
+    <p>Chỗ kịch bản không nói thì Agent ghi CẦN XÁC NHẬN, không tự thêm chi tiết. Đây là luật của skill ("video thật thắng kịch bản").</p></div>
+</div>
+
+<div class="note"><b>Vì sao toàn tiếng Anh?</b> Seedance và Seedream hiểu tiếng Anh tốt nhất. Từ 16/12/2026, kịch bản Agent viết ra (tên tài sản, mô tả, hành động, thoại) đều bằng tiếng Anh. Tên tài sản là từ tiếng Anh PascalCase gợi đúng vật (<code>MonkeyKing</code>, <code>BambooForest</code>), không dùng tiếng Việt bỏ dấu như <code>DanKhi</code> vì model phải đoán nghĩa. Chat với bạn vẫn tiếng Việt.</div>
+
+<h2 id="luong">2. Luồng chạy từ chat đến clip</h2>
+<div class="flow">
+  <div class="step"><b>1. Chat</b>Hỏi đáp, premise, Agent viết kịch bản thành file <code>.md</code> trong thẻ <code>[[file:]]</code></div>
+  <div class="arrow">→</div>
+  <div class="step"><b>2. Nhập</b>Bấm "Tạo dự án và nhập". Bộ nhập tách nhân vật, đạo cụ, cảnh, thoại, tự nối tài sản vào từng cảnh</div>
+  <div class="arrow">→</div>
+  <div class="step"><b>3. Agent viết prompt clip</b>Tự chạy sau khi nhập. Viết, tự kiểm, tự sửa. Xong chờ bạn duyệt</div>
+  <div class="arrow">→</div>
+  <div class="step"><b>4. Canvas</b>Gen ảnh tài sản (AI viết prompt ảnh), duyệt, gửi video thật, lấy khung cuối nối clip kế</div>
+  <div class="arrow">→</div>
+  <div class="step"><b>5. Ghép và xuất</b>ffmpeg ghép các clip. Xuất xong chat tự đánh dấu hoàn tất</div>
+</div>
+<p>Khung Tiến độ trong chat chỉ còn 3 khâu: <b>Kịch bản</b>, <b>Prompt clip</b>, <b>Ghép và xuất</b>. Tài sản, ảnh, video làm ở Canvas nên không còn khâu riêng trong chat.</p>
+
+<h3>Dữ liệu nằm ở đâu</h3>
+<table>
+  <tr><th>Cái gì</th><th>Lưu ở đâu</th><th>Hệ quả</th></tr>
+  <tr><td>Cuộc chat, tin nhắn, chi tiêu chat</td><td>Postgres (bảng <code>agent_chats</code>)</td><td>Mở được từ máy khác</td></tr>
+  <tr><td>Dự án, kịch bản đã nhập, prompt clip, ảnh đã duyệt</td><td><b>localStorage trình duyệt</b> (<code>afs-import:*</code>, <code>afs-canvas:*</code>)</td><td>Server Agent chỉ trả dữ liệu, <b>client</b> mới lưu vào dự án. Đổi máy là không thấy</td></tr>
+  <tr><td>Lần chạy viết prompt clip</td><td>Bộ nhớ server (tối đa 30 lần gần nhất)</td><td>Server khởi động lại là mất, nên trang phải đang mở để nhận kết quả</td></tr>
+  <tr><td>Chi tiêu Agent</td><td>Sổ <code>usage</code> (bảng chi tiêu, loại <code>agent</code>)</td><td>Cộng được vào chi phí dự án</td></tr>
+</table>
+
+<h2 id="code">3. Cách tích hợp trong code</h2>
+<p>Không dùng SDK hay framework agent nào. Server NestJS gọi thẳng REST của Anthropic bằng <code>fetch</code>, tự quản hội thoại, tự tính tiền, tự chạy vòng kiểm. Lý do: ít phụ thuộc, kiểm soát được từng đồng và từng tin, và việc của Agent đủ nhỏ để không cần framework.</p>
+
+<h3>3.1. Hình tổng thể</h3>
+<pre>Trình duyệt (Next.js)                    Server (NestJS)                          Bên ngoài
+─────────────────────                    ───────────────                          ─────────
+trang /agent/[id]      ── /api/agent/chats ──▶ ChatService ─────────────▶ api.anthropic.com
+  lib/chats.ts (cache nhớ tạm)                    │  lưu hội thoại ──▶ Postgres (agent_chats)
+                                                  └ ghi chi tiêu  ──▶ UsageService (sổ tiền)
+
+ClipAgent (trong trang chat) ─ POST /agent/clip-runs ─▶ ClipWriterService ─▶ api.anthropic.com
+  hỏi lại 3s/lần  ◀─ GET /agent/clip-runs/:id ─┐         │ chạy nền, kết quả ở bộ nhớ
+  ghi prompt vào dự án (localStorage)            │         └ PythonService ─▶ kiem_mau_vang.py
+
+Canvas / màn Tài sản   ─ POST /agent/image-prompt ─▶ AgentService.complete() ─▶ api.anthropic.com (Haiku)</pre>
+<p>Một route cầu nối của Next.js (<code>client/src/app/api/[...path]/route.ts</code>) chuyển mọi <code>/api/*</code> sang backend (biến <code>BACKEND_URL</code>, cổng 3097), nên trình duyệt chỉ nói chuyện với một nguồn, không cần CORS, và cookie phiên đi cùng. Khóa Anthropic chỉ ở server.</p>
+
+<h3>3.2. Gọi Claude: một hàm duy nhất, viết tay</h3>
+<p>Cả ba nơi (chat, clip writer, prompt ảnh) đều gọi <code>POST https://api.anthropic.com/v1/messages</code>. Ví dụ ở chat, có đặt cache cho phần luật dài:</p>
+<pre>const system = [{ type: "text", text: skillId ? SYSTEM_SKILL : SYSTEM_FREE }];
+if (skill) system.push({ type: "text", text: `=== QUY TẮC SKILL ===\n${skill}`,
+                         cache_control: { type: "ephemeral" } });   // phần dài, không đổi: cache
+const res = await fetch("https://api.anthropic.com/v1/messages", {
+  method: "POST",
+  headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+  body: JSON.stringify({ model, max_tokens: 8000, system, messages: this.history(messages) }),
+  signal: AbortSignal.timeout(120_000),
+});
+// usage.input_tokens, cache_creation_input_tokens, cache_read_input_tokens, output_tokens
+const usd = ((un + cw * 1.25 + cr * 0.1) * priceIn + out * priceOut) / 1_000_000;</pre>
+<ul>
+  <li>Không có khóa hoặc model chưa sẵn sàng thì rơi về hàm <code>fake()</code> (trả lời theo kịch bản mẫu, đánh dấu "[Mô phỏng]"), nên thử giao diện không tốn tiền.</li>
+  <li>Chặn tiền ngay trước mỗi lượt: <code>chat.spent &gt;= chat.budget</code> thì từ chối, báo "chạm trần".</li>
+  <li>Một chat chỉ trả lời một tin một lúc (<code>busy</code> set), tin thứ hai nhận 409.</li>
+</ul>
+
+<h3>3.3. Chat: lưu hội thoại và dựng lịch sử gửi cho model</h3>
+<ul>
+  <li><b>Lưu DB:</b> mỗi chat một dòng trong <code>agent_chats</code> (tin nhắn dạng JSON, tiền đã chi, ngân sách, model, skill, trạng thái 3 khâu). Mở lại từ máy khác vẫn thấy.</li>
+  <li><b>Lịch sử gửi lên:</b> hàm <code>history()</code> chuyển "Agent" thành <code>assistant</code>, gộp các tin liên tiếp cùng vai, cắt còn <code>HISTORY_MAX</code> tin gần nhất, bắt đầu bằng tin người dùng (Anthropic yêu cầu vậy). File kịch bản Agent đã viết được ghép lại vào nội dung để model nhìn thấy khi sửa.</li>
+  <li><b>Tách thẻ đặc biệt:</b> Agent trả một chuỗi có <code>[[chips: ...]]</code>, <code>[[premise: ...]]</code>, <code>[[file: ten.md]]...[[/file]]</code>. Hàm <code>parse()</code> dùng regex cắt chúng ra, tên file được chuẩn hóa (bỏ dấu, chữ thường, gạch dưới), phần còn lại là lời chat. Tin lưu xuống có các trường <code>chips</code>, <code>premises</code>, <code>files</code> riêng.</li>
+  <li><b>Tự đẩy khâu:</b> tin có premise hoặc file thì khâu Kịch bản chuyển "Chờ bạn duyệt".</li>
+</ul>
+
+<h3>3.4. Viết prompt clip: chạy nền, hỏi thăm, tự kiểm</h3>
+<p><b>Server</b> (<code>ClipWriterService</code>):</p>
+<pre>start(input):                       // POST /agent/clip-runs
+  chọn model (AGENT_WRITER, cần khóa Anthropic)
+  run = { id, status:"running", clips:[{state:"wait"}...] }
+  this.runs.set(run.id, run)        // giữ trong Map, tối đa 30 lần gần nhất
+  void this.work(...)               // KHÔNG await: chạy nền
+  return run                        // trả ngay mã lần chạy
+
+work():                             // lần lượt từng clip
+  for mỗi clip:
+    user = brief (beat, thoại, tài sản, giọng)
+    for round = 1..rounds+1:
+      if (run.costUsd &gt;= AGENT_MAX_USD) throw "chạm trần"
+      r = claude(model, system(mẫu vàng + luật + bộ kiểm), user)
+      issues = check(prompt)        // chạy kiem_mau_vang.py, đọc các dòng [ERROR] Mxx
+      if (!issues.length) break     // đạt
+      user = brief + bản vừa viết + danh sách lỗi + "sửa đúng các lỗi trên"
+    state = issues.length ? "fail" : "pass"
+    tách 6 khối 【...】, lấy @Tên ở khối Reference Asset Roles làm refs và giọng</pre>
+<p><b>Client</b> (<code>ClipAgent</code> trong trang chat): gửi dữ liệu clip lấy từ dự án trong trình duyệt, rồi <code>setInterval</code> 3 giây hỏi <code>GET /agent/clip-runs/:id</code> đến khi hết "running". Xong thì ghi prompt vào dự án bằng <code>setPrompts()</code> (lưu localStorage), đặt khâu thành "Chờ bạn duyệt" và hiện thông báo. Bắt đầu tự động khi khâu "Prompt clip" đang chạy và còn clip chưa có prompt (mỗi dự án chỉ tự chạy một lần, có khóa tránh chạy lặp).</p>
+<p><b>Vì sao hỏi thăm chứ không giữ kết nối:</b> một clip có thể mất 10 đến 60 giây, cả tập mất vài phút, dễ đứt kết nối hoặc quá hạn. Trả mã ngay và hỏi lại ổn định hơn, và dễ hiện tiến độ từng clip.</p>
+
+<h3>3.5. Bộ kiểm Python</h3>
+<ul>
+  <li><code>PythonService.run()</code> chạy <code>kiem_mau_vang.py</code> với tệp tạm chứa prompt (<code>--total</code> số giây, <code>--max-chars 4000</code>, <code>--lines</code> danh sách thoại nguyên văn).</li>
+  <li>Đọc stdout, lấy các dòng bắt đầu bằng <code>[ERROR] Mxx nội dung</code>. Không có dòng nào là đạt.</li>
+  <li>Script lỗi hoặc không chạy được thì tạo lỗi giả <code>E00</code> để không đánh dấu nhầm là "đạt".</li>
+  <li>Tệp tạm xóa ngay sau khi kiểm.</li>
+</ul>
+
+<h3>3.6. Nhập kịch bản và tự nối tài sản</h3>
+<p>File <code>.md</code> Agent viết đi qua <code>import_md.py</code>: tách mục Nhân vật, Đạo cụ, Bối cảnh, Giọng, các Cảnh; mỗi cảnh thành một clip trống, thời lượng ước theo số câu thoại. Với mỗi cảnh, script dò tiêu đề, mô tả, thoại để tìm tên tài sản (tên gốc, tên tách chữ "Monkey King", không phân biệt hoa thường) và ghi vào <code>enter</code> của beat. Phía client, <code>deriveEpisode()</code> lấy từ đó thành <code>clip.refs</code>, và <code>canvasGraph.ts</code> dùng làm tham chiếu nối sẵn khi clip chưa có prompt.</p>
+
+<h3>3.7. Prompt ảnh và nút "AI tạo ảnh"</h3>
+<pre>nút "AI tạo ảnh" (client)
+  1. scriptContextOf(): lấy mô tả + tối đa 4 đoạn kịch bản nhắc tên tài sản
+  2. POST /agent/image-prompt  ──▶ AgentService.complete() (Haiku, max 400 token)
+  3. setImagePrompt(): lưu prompt vào kế hoạch ảnh
+  4. generate(): hộp xác nhận kèm giá  ──▶ chỉ khi bạn bấm đồng ý mới gọi Seedream</pre>
+<p>Hộp xác nhận xếp hàng để nhiều ảnh bấm liên tiếp không chồng hộp lên nhau. Xác nhận xong, ảnh tạo nền song song, mỗi thẻ có trạng thái riêng.</p>
+
+<h3>3.8. Chặn tiền ở nhiều tầng</h3>
+<table>
+  <tr><th>Tầng</th><th>Cơ chế</th></tr>
+  <tr><td>Chat</td><td>Trần ngân sách mỗi cuộc chat (<code>chat.budget</code>), kiểm trước mỗi lượt</td></tr>
+  <tr><td>Viết prompt clip</td><td><code>AGENT_MAX_USD</code> mỗi lần chạy, kiểm trước mỗi lần gọi model; tối đa 40 clip, 5 vòng sửa</td></tr>
+  <tr><td>Prompt ảnh</td><td>Haiku, 400 token ra, không vòng lặp</td></tr>
+  <tr><td>Tiền thật (ảnh, video)</td><td>Không bao giờ do Agent tự gọi. Luôn qua hộp xác nhận có giá, người bấm</td></tr>
+  <tr><td>Sổ chi</td><td>Mọi lần gọi có giá đều ghi vào <code>UsageService</code> (loại <code>agent</code>, kèm model, token, tham chiếu <code>chat:</code>, <code>clip:</code>, <code>image-prompt:</code>)</td></tr>
+</table>
+
+<h3>3.9. Muốn mở rộng thì sửa chỗ nào</h3>
+<table>
+  <tr><th>Muốn</th><th>Sửa</th></tr>
+  <tr><td>Đổi luật Agent hỏi đáp hoặc viết kịch bản</td><td><code>SYSTEM_LINES</code> trong <code>chat.service.ts</code> (cẩn thận các dòng định dạng thẻ)</td></tr>
+  <tr><td>Đổi cách viết prompt clip</td><td><code>system()</code> và <code>brief</code> trong <code>clip-writer.service.ts</code></td></tr>
+  <tr><td>Thêm luật kiểm</td><td><code>skills/dung-phim-seedance-ver-35/scripts/kiem_mau_vang.py</code> (clip writer tự đưa docstring của nó vào prompt)</td></tr>
+  <tr><td>Thêm model hoặc giá</td><td><code>BUILTIN</code> trong <code>agent.service.ts</code> hoặc biến <code>AGENT_MODELS</code></td></tr>
+  <tr><td>Thêm một việc Agent mới nhỏ</td><td>Thêm route trong <code>agent.controller.ts</code> gọi <code>agent.complete()</code>, rồi hàm gọi ở client (như <code>imagePrompt.ts</code>)</td></tr>
+  <tr><td>Thêm kiểu thẻ trong chat</td><td>Prompt, <code>parse()</code>, rồi giao diện chat</td></tr>
+</table>
+
+<h2 id="agent">4. Bốn việc Agent đang làm</h2>
+
+<div class="card">
+  <h3><span class="tag t-blue">Chat</span> Agent biên kịch (<code>chat.service.ts</code>)</h3>
+  <p><b>Việc:</b> hỏi đáp, đề xuất 3 premise, viết kịch bản tập, review file kịch bản bạn đính kèm.</p>
+  <p><b>Model mặc định:</b> Haiku (rẻ nhất có sẵn), đổi được trên giao diện. <b>Skill:</b> mặc định "Tự do, không dùng skill". Chọn "Dựng phim Seedance (ver 35)" thì luật của skill được nhồi vào đầu prompt.</p>
+  <p><b>Giao diện đọc được nhờ thẻ đặc biệt</b> Agent in ra: <code>[[chips: a | b]]</code> (gợi ý trả lời nhanh), <code>[[premise: Tiêu đề || hook]]</code>, <code>[[file: ten.md]] ... [[/file]]</code> (kịch bản).</p>
+  <p><b>Giới hạn:</b> Agent chỉ có khung chat. Không chạy được script, không tạo xlsx, không bảo bạn chạy lệnh (đã ghi cứng vào prompt).</p>
+</div>
+
+<div class="card">
+  <h3><span class="tag t-blue">Prompt clip</span> Agent viết và tự kiểm (<code>clip-writer.service.ts</code>)</h3>
+  <p><b>Việc:</b> với mỗi clip, viết prompt Seedance 6 khối <code>【Generation Goal】【Reference Asset Roles】【Subjects and Relationships】【Event Script】【Sound】【Maintain Consistency】</code> theo mẫu vàng.</p>
+  <p><b>Vòng lặp:</b> viết, chạy <code>kiem_mau_vang.py</code>, có lỗi ERROR thì gửi lại "bản vừa viết + danh sách lỗi" bảo sửa. Mặc định tối đa 3 vòng sửa (4 lần gọi). Hết lỗi là <span class="tag t-ok">đạt</span>, còn lỗi là <span class="tag t-err">còn lỗi</span> (vẫn lưu kèm cảnh báo cho bạn xem).</p>
+  <p><b>Model:</b> theo <code>AGENT_WRITER</code>, mặc định <code>claude-opus-5-5</code>. Đây là chỗ <b>tốn nhất</b>. Dùng prompt caching cho phần system dài (mẫu vàng và luật).</p>
+  <p><b>Chặn chi:</b> chạm <code>AGENT_MAX_USD</code> (mặc định $3 mỗi lần chạy) thì dừng, các clip đã xong vẫn giữ.</p>
+  <p><b>Tự nối tham chiếu:</b> sau khi viết xong, tool đọc khối Reference Asset Roles, lấy các <code>@Tên</code> làm tham chiếu và giọng của clip.</p>
+</div>
+
+<div class="card">
+  <h3><span class="tag t-blue">Prompt ảnh</span> Agent viết prompt ảnh Seedream (<code>POST /agent/image-prompt</code>)</h3>
+  <p><b>Việc:</b> từ mô tả tài sản và các đoạn kịch bản nhắc tới nó, viết 1 đoạn tiếng Anh 50 đến 120 từ. Dùng ở nút "AI tạo ảnh" (màn Tài sản, node Canvas) và nút "AI viết" trong hộp tạo ảnh biến thể.</p>
+  <p><b>Model:</b> Haiku, một lần gọi, tối đa 400 token ra. Gần như không đáng kể về tiền. <b>Không</b> tự tạo ảnh: sau khi viết xong còn hộp xác nhận kèm giá Seedream.</p>
+</div>
+
+<div class="card">
+  <h3><span class="tag t-warn">Cũ</span> Hai vai Writer và Reviewer (<code>agent.service.ts</code>)</h3>
+  <p>Luồng đầu tiên: một model viết kịch bản, model khác review chéo, rồi sửa. Vẫn còn ở trang <code>/agent/cost</code> và API cũ, nhưng luồng chính hiện nay là chat. Thiếu API key thì chạy mô phỏng, không tốn tiền.</p>
+</div>
+
+<h2 id="prompt">5. Các prompt thật trong code</h2>
+<p>Đây là nguyên văn (rút gọn phần dán skill) để bạn biết chính xác Agent được dặn gì.</p>
+
+<h3>5.1. Chat: luật hội thoại và định dạng</h3>
+<pre>Bạn là Agent biên kịch phim ngắn dọc (microdrama) để dựng bằng AI Seedance...
+- Viết tiếng Việt, ngắn gọn, mỗi lượt chỉ hỏi MỘT câu. Không tự bịa chỗ mơ hồ...
+- Thứ tự hỏi khởi động: số tập, phim dài mở hay mini-series kết đóng, thị trường.
+- Khi đủ thông tin thì đề xuất đúng 3 hướng premise khác nhau, chờ người dùng chọn.
+- Thoại bằng tiếng Anh Mỹ, mỗi câu tối đa 12 từ. Không viết prompt ảnh/video ở khâu này.
+Môi trường: bạn chỉ có khung chat này, KHÔNG chạy được script, KHÔNG tạo được file xlsx...
+Kịch bản đi qua khối [[file: ...]]: công cụ có nút nhập file .md vào dự án...
+NGÔN NGỮ FILE: toàn bộ nội dung trong file viết bằng TIẾNG ANH (tên tài sản, mô tả,
+hành động, thoại)... Tên tài sản là từ tiếng Anh PascalCase (MonkeyKing, TigerMother,
+BambooForest...), tuyệt đối không dùng tiếng Việt bỏ dấu như DanKhi, HoMe, RungTre.</pre>
+<p>Chế độ "Tự do" bỏ phần quy trình hỏi đáp, chỉ giữ định dạng thẻ để giao diện đọc được.</p>
+
+<h3>5.2. Viết prompt clip: system prompt</h3>
+<pre>Bạn viết prompt video Seedance cho từng clip của phim ngắn dọc 9:16, theo MẪU VÀNG
+dưới đây. Prompt viết bằng tiếng Anh, đúng sáu khối 【...】 theo thứ tự.
+Chỉ trả về nội dung prompt, bắt đầu bằng 【Generation Goal】. Không giải thích.
+Dùng đúng tên tài sản (@Tên) được cung cấp, không tự đặt tên mới. Thoại đặt nguyên văn
+trong { } theo đúng thứ tự, không thêm bớt. Shot dùng tổng đúng bằng số giây của clip.
+Chi tiết nào kịch bản không nói thì không bịa.
+Khi mẫu vàng và bộ kiểm mâu thuẫn thì theo bộ kiểm.
+
+=== MẪU VÀNG (clip hoàn chỉnh) ===        (file assets/mau_vang_clip1.txt)
+=== QUY TẮC MẪU VÀNG ===                  (references/v31-mau-vang.md, 6000 ký tự đầu)
+=== BỘ KIỂM SẼ CHẠY SAU KHI BẠN VIẾT ===  (docstring của kiem_mau_vang.py, 5000 ký tự đầu)</pre>
+
+<h3>5.3. Viết prompt clip: lời giao việc cho từng clip</h3>
+<pre>Clip T1C1, 8 giây, 2 shot, cảnh ...
+Diễn biến theo kịch bản (hành động và thoại):
+Beat 1: ...
+  Mara: "..."
+Tài sản có thể dùng (chỉ chọn cái clip này cần): - BambooForest (Địa điểm): ...
+Giọng có thể đính kèm: - MaraVoice (giọng của Mara)
+Câu thoại nguyên văn theo thứ tự: ["...", "..."]</pre>
+<p>Nếu bạn đã tự chọn tham chiếu trên Canvas (nút "AI viết"), câu đó đổi thành "Người dùng ĐÃ CHỌN các tài sản này: dùng đúng và đủ, không thêm cái khác".</p>
+
+<h3>5.4. Vòng sửa khi bộ kiểm báo lỗi</h3>
+<pre>{lời giao việc gốc}
+
+=== BẢN VỪA VIẾT ===
+{prompt vừa viết}
+
+=== BỘ KIỂM BÁO LỖI ===
+[ERROR] M16 ...
+Sửa đúng các lỗi trên, giữ phần đã đạt, trả về toàn bộ prompt mới.</pre>
+
+<h3>5.5. Prompt ảnh Seedream</h3>
+<pre>Bạn viết prompt ảnh cho Seedream... Viết bằng tiếng Anh, 50 đến 120 từ, một đoạn liền,
+không xuống dòng, không giải thích, không dùng dấu ngoặc kép bao quanh.
+Nội dung: chủ thể, trang phục hoặc chất liệu, tư thế hoặc góc nhìn, ánh sáng, nền.
+Nhân vật: ảnh toàn thân hoặc nửa người rõ mặt, nền trơn. Đạo cụ: một vật, nền trơn.
+Địa điểm: không có người.
+Không viết chữ hay logo trên ảnh, không nhắc tên thương hiệu, không bịa chi tiết.</pre>
+<p>Kèm theo: tên, loại, tỉ lệ, mô tả hiện có, tối đa vài đoạn kịch bản nhắc tới tài sản (chỉ dùng chi tiết có thật).</p>
+
+<h2 id="gia">6. Giá và cách tính tiền</h2>
+<div class="note"><b>Cần đối chiếu:</b> bảng giá Claude trong code lấy từ tài liệu Anthropic ngày 10/12/2026 (ghi ở <code>CLAUDE.md</code>), cần kiểm lại định kỳ. Con số tiền mỗi clip bên dưới là <b>ước tính của mình</b> từ số token dự đoán, không phải số đo thật. Số đo thật nằm ở dòng chi tiêu cuối mỗi tin chat và sổ <code>usage</code>.</div>
+
+<h3>Bảng giá model trong code (USD mỗi 1 triệu token)</h3>
+<table>
+  <tr><th>Model</th><th class="n">Input</th><th class="n">Output</th><th>Dùng cho</th></tr>
+  <tr><td><code>claude-haiku-5-5</code></td><td class="n">$0,10</td><td class="n">$0,50</td><td>Chat mặc định, prompt ảnh</td></tr>
+  <tr><td><code>claude-sonnet-5-5</code></td><td class="n">$2</td><td class="n">$10</td><td>Chọn thủ công</td></tr>
+  <tr><td><code>claude-opus-5-5</code></td><td class="n">$4</td><td class="n">$20</td><td><b>Viết prompt clip (mặc định của <code>AGENT_WRITER</code>)</b></td></tr>
+  <tr><td><code>claude-fable-5-2</code></td><td class="n">$8</td><td class="n">$40</td><td>Chọn thủ công, đắt nhất</td></tr>
+</table>
+<p>Công thức: <code>tiền = (token_vào × giá_in + token_ra × giá_out) / 1.000.000</code>. Model OpenAI hoặc model khác phải khai giá trong <code>AGENT_MODELS</code> (<code>nhà_cung_cấp:mã_model:giá_in:giá_out</code>), không khai thì không tính được tiền và Agent không chặn theo ngân sách.</p>
+
+<h3>Ước tính theo việc</h3>
+<table>
+  <tr><th>Việc</th><th>Token ước tính</th><th class="n">Tiền ước tính</th></tr>
+  <tr><td>Một tin nhắn chat (Haiku)</td><td>Ví dụ đo thật: 1.718 vào, 1.260 ra</td><td class="n">$0,001</td></tr>
+  <tr><td>Một prompt ảnh (Haiku)</td><td>~600 vào, ~150 ra</td><td class="n">dưới $0,001</td></tr>
+  <tr><td>Viết prompt một clip, <b>một vòng</b> (Opus)</td><td>~6.000 vào (mẫu vàng và luật), ~1.500 ra</td><td class="n">~$0,05</td></tr>
+  <tr><td>Một clip có sửa, ~2 vòng (Opus)</td><td>gấp đôi</td><td class="n">~$0,10</td></tr>
+  <tr><td>Một tập 10 clip (Opus)</td><td></td><td class="n">~$0,5 đến $1</td></tr>
+  <tr><td>Một tập 10 clip (Sonnet)</td><td></td><td class="n">~$0,25 đến $0,5</td></tr>
+</table>
+<p>Prompt caching: phần system dài được đánh dấu cache nên các lượt sau đọc rẻ hơn. <b>Chat</b> có tính đúng: ghi cache 1,25 lần giá input, đọc cache 0,1 lần. <b>Viết prompt clip</b> thì chưa tách giá cache (tính giá thường cho mọi token vào), nên số tiền hiện ra có thể <b>cao hơn thực tế</b>. Phía an toàn.</p>
+
+<h3>So với phần tốn tiền thật</h3>
+<table>
+  <tr><th>Việc</th><th class="n">Giá</th><th>Ghi chú</th></tr>
+  <tr><td>Một ảnh Seedream 5.0 lite</td><td class="n">$0,035</td><td>4.5: $0,04; 4.0: $0,03. Các bản 5.5, 5.0 pro, 5.0 flash chưa rõ giá</td></tr>
+  <tr><td>Một clip Seedance</td><td class="n">~$0,5 đến $1,9</td><td>Ví dụ giá thấy trên Canvas: $0,54, $1,16, $1,85 tùy model và độ phân giải. Tính theo token video: thời lượng × rộng × cao × 24 / 1024. Bảng giá ở <code>client/src/lib/ark.ts</code></td></tr>
+</table>
+<p><b>Kết luận về tiền:</b> Agent (chữ) rẻ hơn rất nhiều so với video và ảnh. Cả tập viết prompt bằng Opus cũng chỉ bằng một hai clip Seedance. Rủi ro tiền thật nằm ở <b>gửi video</b> và <b>tạo ảnh</b>, nên chỗ đó luôn có hộp xác nhận.</p>
+
+<h3>Các chốt chặn tiền</h3>
+<ul>
+  <li><code>AGENT_MAX_USD</code> (mặc định $3): chạm là dừng cả lần chạy.</li>
+  <li>Thiếu <code>ANTHROPIC_API_KEY</code> hoặc <code>OPENAI_API_KEY</code>: chạy mô phỏng, không gọi, không tốn.</li>
+  <li>Prompt clip: tối đa 40 clip mỗi lần, mỗi clip tối đa 5 vòng sửa.</li>
+  <li>Prompt ảnh: tối đa 400 token đầu ra mỗi lần.</li>
+</ul>
+
+<h2 id="kt">7. Kiến thức cần nắm</h2>
+
+<h3>Về mô hình ngôn ngữ</h3>
+<ul>
+  <li><b>Token:</b> đơn vị tính tiền. Tiếng Anh khoảng 4 ký tự một token, tiếng Việt tốn token hơn. Tiền = vào × giá_in + ra × giá_out, token ra đắt gấp 5 lần token vào.</li>
+  <li><b>System prompt và user prompt:</b> system là luật cố định (mẫu vàng, quy tắc), user là việc cụ thể (từng clip). Phần cố định đặt ở system để cache.</li>
+  <li><b>Prompt caching:</b> phần lặp lại giữa các lần gọi được tính rẻ hơn. Clip writer đánh dấu <code>cache_control: ephemeral</code> trên system.</li>
+  <li><b>Vòng "viết, kiểm, sửa":</b> đưa lại bản cũ cộng danh sách lỗi cụ thể cho model sửa. Lỗi càng cụ thể (mã M16, nội dung) càng sửa đúng. Đây là cách biến Agent từ "viết một lần" thành "viết đến khi đạt".</li>
+  <li><b>Model nhỏ cho việc nhỏ:</b> Haiku đủ cho hỏi đáp và viết một đoạn mô tả ảnh. Model lớn chỉ đáng khi việc khó và có kiểm máy phía sau.</li>
+</ul>
+
+<h3>Về nghiệp vụ Seedance (Agent phải tuân)</h3>
+<ul>
+  <li><b>Clip dài 4 đến 15 giây</b> (2.5 tới 30 giây), shot cộng lại đúng bằng số giây của clip.</li>
+  <li><b>Thoại tối đa 12 từ, tiếng Anh Mỹ</b>, đặt nguyên văn trong <code>{ }</code>.</li>
+  <li><b>Tham chiếu bằng <code>@Tên</code></b>: tên phải khớp đúng tài sản. Quy tắc tên: chữ cái đầu, rồi chữ, số hoặc gạch dưới, tối đa 64 ký tự.</li>
+  <li><b>Giới hạn BytePlus:</b> Seedance 2.0 chỉ nhận tổng audio tham chiếu tối đa <b>15,2 giây</b> mỗi clip (tool tự cắt cho vừa); số ảnh tham chiếu tối đa tùy model (2.5: 30, 2.0: 9, 1.0: 2 và chỉ là khung đầu, khung cuối).</li>
+  <li><b>Khung cuối do BytePlus trả về (<code>return_last_frame</code>)</b> là ảnh dùng làm tham chiếu cho clip sau. Ảnh chụp lại từ video đã nén bị coi là mặt người thật nên hay bị chặn. Vì vậy gửi clip tuần tự (xong, xác nhận khung cuối, rồi mới gửi clip kế) thì liền mạch hơn gửi song song.</li>
+  <li><b>Video thật thắng kịch bản.</b> Chỗ mơ hồ thì ghi CẦN XÁC NHẬN, không tự bịa.</li>
+</ul>
+
+<h3>Về kỹ thuật trong repo</h3>
+<ul>
+  <li><b>Chạy nền và hỏi thăm (polling):</b> viết prompt clip có thể mất vài phút, nên server trả về mã lần chạy ngay và trang hỏi lại mỗi 3 giây (<code>GET /agent/clip-runs/:id</code>). Lần chạy chỉ ở bộ nhớ server.</li>
+  <li><b>Server không giữ dự án.</b> Dự án nằm ở trình duyệt nên server chỉ nhận dữ liệu và trả kết quả, client ghi vào dự án. Đó là lý do trang chat phải mở khi Agent đang viết.</li>
+  <li><b>Gọi Python:</b> bộ kiểm chạy bằng tiến trình Python (<code>PythonService</code>, tệp tạm trong thư mục tạm, xóa sau khi kiểm).</li>
+  <li><b>Thẻ đặc biệt trong tin Agent</b> (<code>[[chips]]</code>, <code>[[premise]]</code>, <code>[[file]]</code>): <b>server</b> tách chúng ra khỏi lời Agent (hàm <code>parse()</code> trong <code>chat.service.ts</code>), lưu thành trường riêng của tin nhắn (<code>chips</code>, <code>premises</code>, <code>files</code>), giao diện chỉ việc vẽ nút bấm và thẻ file. Muốn thêm kiểu mới phải sửa cả prompt, hàm <code>parse()</code> và giao diện.</li>
+  <li><b>Bảo mật:</b> khóa <code>ANTHROPIC_API_KEY</code> nằm ở <code>server/.env</code>, không bao giờ gửi xuống client. Không dán khóa vào chat hay commit <code>.env</code>.</li>
+</ul>
+
+<h2 id="han-che">8. Hạn chế và chưa làm</h2>
+<div class="note bad">
+  <b>Phần "CẦN XÁC NHẬN" hiện gần như vô tác dụng.</b> Câu trả lời bạn gõ chỉ lưu ở trình duyệt và chỉ dùng để mở khóa nút. Agent viết prompt clip chưa đọc chúng. Đã đề xuất đưa vào prompt như "quyết định đã chốt" nhưng chưa làm.
+</div>
+<ul>
+  <li><b>Chưa kiểm chứng trong thực tế:</b> chất lượng và chi phí thật của prompt clip do Agent viết, việc Seedance có tin ảnh mặt người của các model Seedream khác 5.0 lite, giới hạn song song của BytePlus khi tạo nhiều ảnh cùng lúc, nút cắt audio trên file thật (cần R2 bật CORS).</li>
+  <li><b>Bộ kiểm có lỗi nền:</b> chính mẫu vàng cũng bị báo 2 lỗi M16 khi chạy bộ kiểm. Agent được dặn theo bộ kiểm khi mâu thuẫn, nhưng có thể mất vòng sửa vì chuyện này.</li>
+  <li><b>Chưa có:</b> ghi token và chi phí agent vào DB theo dự án trong giao diện, tự nhập kịch bản vào dự án (hiện bạn bấm "Tạo dự án và nhập"), bộ chấm điểm tự động sau mỗi vòng, chat nhớ dự án đã nhập.</li>
+  <li><b>Mất khi khởi động lại server:</b> lần chạy viết prompt clip và lần chạy agent cũ. Chat thì còn (nằm DB).</li>
+  <li><b>Không đồng bộ giữa máy:</b> dự án, kịch bản đã nhập, prompt đã ghi, canvas.</li>
+  <li><b>Sổ chuẩn và Nhật ký:</b> đã ẩn khỏi giao diện vì chưa nối dữ liệu thật.</li>
+</ul>
+
+<h2 id="file">9. Bản đồ file</h2>
+<table>
+  <tr><th>File</th><th>Vai trò</th></tr>
+  <tr><td><code>server/src/agent/chat.service.ts</code></td><td>Chat: system prompt, lưu hội thoại, 3 khâu Tiến độ, mô hình mặc định, đính kèm file</td></tr>
+  <tr><td><code>server/src/agent/clip-writer.service.ts</code></td><td>Viết prompt clip, vòng kiểm và sửa, chặn chi</td></tr>
+  <tr><td><code>server/src/agent/agent.service.ts</code></td><td>Danh sách model và giá, hàm <code>complete()</code> dùng chung (Haiku), luồng writer và reviewer cũ</td></tr>
+  <tr><td><code>server/src/agent/agent.controller.ts</code></td><td>Các route: chat, <code>clip-runs</code>, <code>image-prompt</code></td></tr>
+  <tr><td><code>server/skills/dung-phim-seedance-ver-35/</code></td><td>Skill: mẫu vàng, luật, <code>kiem_mau_vang.py</code></td></tr>
+  <tr><td><code>server/python/import_md.py</code></td><td>Nhập file kịch bản .md, tự nối tài sản vào cảnh</td></tr>
+  <tr><td><code>client/src/app/(app)/agent/[id]/page.tsx</code></td><td>Trang chat, khung Tiến độ, nút nhập, <code>ClipAgent</code> (tự viết prompt clip)</td></tr>
+  <tr><td><code>client/src/lib/clipWriter.ts</code>, <code>imagePrompt.ts</code></td><td>Hàm gọi API Agent từ client</td></tr>
+  <tr><td><code>client/src/app/(app)/canvas/page.tsx</code></td><td>Canvas: nút "AI viết" cho clip, "AI tạo ảnh" cho tài sản, kiểm audio, nối khung cuối</td></tr>
+  <tr><td><code>client/src/lib/agentCost.ts</code></td><td>Công thức và giá cho trang <code>/agent/cost</code></td></tr>
+</table>
+
+<h3>Biến môi trường Agent (<code>server/.env</code>)</h3>
+<table>
+  <tr><th>Biến</th><th>Mặc định</th><th>Ý nghĩa</th></tr>
+  <tr><td><code>ANTHROPIC_API_KEY</code></td><td>rỗng</td><td>Thiếu thì Agent chạy mô phỏng hoặc báo lỗi (clip writer cần khóa thật)</td></tr>
+  <tr><td><code>AGENT_WRITER</code></td><td><code>anthropic:claude-opus-5-5</code></td><td>Model viết prompt clip</td></tr>
+  <tr><td><code>AGENT_REVIEWER</code></td><td>rỗng</td><td>Model review ở luồng cũ</td></tr>
+  <tr><td><code>AGENT_MAX_USD</code></td><td>3</td><td>Trần tiền mỗi lần chạy</td></tr>
+  <tr><td><code>AGENT_MAX_ROUNDS</code></td><td>2</td><td>Số vòng sửa ở luồng writer và reviewer cũ</td></tr>
+  <tr><td><code>AGENT_MODELS</code></td><td>rỗng</td><td>Thêm model: <code>openai:ten_model:giá_in:giá_out</code></td></tr>
+</table>
+
+<p class="sub" style="margin-top:40px">Giá và số liệu có thể đổi. Trước khi chạy hàng loạt, đối chiếu bảng giá Anthropic và console BytePlus.</p>
+</div>
+</body>
+</html>

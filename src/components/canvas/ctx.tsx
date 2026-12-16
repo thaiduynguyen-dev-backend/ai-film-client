@@ -24,6 +24,8 @@ export type CanvasCtxValue = {
   /** Node bạn tự tạo, theo id */
   custom: Map<string, CustomNode>;
   pickAudio: (name: string) => void;
+  /** Mở hộp cắt ngắn audio của giọng */
+  trimAudio: (name: string) => void;
   /** Đổi tên tham chiếu; trả về lý do nếu không đổi được, hoặc null nếu xong */
   rename: (name: string, next: string) => string | null;
   setText: (id: string, text: string) => void;

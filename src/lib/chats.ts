@@ -9,10 +9,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 
 export const STAGES = [
   { key: "script", label: "Kịch bản", desc: "Hỏi đáp, premise, bản đồ tập, viết tập", costly: false },
-  { key: "assets", label: "Tài sản", desc: "Danh sách nhân vật, đạo cụ, địa điểm và prompt ảnh", costly: false },
-  { key: "images", label: "Ảnh", desc: "Seedream tạo ảnh, Agent xem lại, chưa đạt thì tạo lại", costly: true },
-  { key: "clips", label: "Prompt clip", desc: "Chia beat thành clip, viết prompt video, chạy kiểm", costly: false },
-  { key: "video", label: "Video", desc: "Bản thử 480p, xem lại, rồi render 1080p", costly: true },
+  { key: "clips", label: "Prompt clip", desc: "Tạo dự án, Agent viết prompt từng clip. Tài sản, ảnh và video làm tiếp ở Canvas", costly: false },
   { key: "export", label: "Ghép và xuất", desc: "Ghép bằng FFmpeg, lưu vào lịch sử xuất", costly: false },
 ] as const;
 

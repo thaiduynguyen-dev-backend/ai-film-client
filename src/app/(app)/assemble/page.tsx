@@ -188,7 +188,7 @@ export default function Assemble() {
           <span className="font-medium">{exp.url ? `Đã ghép ${exp.count} clip thật thành một video.` : `Đã ghép ${clips.length} clip, khoảng ${total} giây (mô phỏng).`}</span>
           <button onClick={() => setWatch(true)} className="ml-auto inline-flex items-center gap-1.5 rounded-lg bg-surface px-3 py-1.5 font-medium text-fg ring-1 ring-line-strong transition hover:ring-accent"><Play size={14} /> Xem phim</button>
           <a href={exp.url ?? MOCK_VIDEO} {...(exp.url ? { target: "_blank", rel: "noreferrer" } : {})} download={fileName} className="inline-flex items-center gap-1.5 rounded-lg bg-surface px-3 py-1.5 font-medium text-fg ring-1 ring-line-strong transition hover:ring-accent"><Download size={14} /> Tải {fileName}</a>
-          <Link href="/notes/ledger" className="inline-flex items-center gap-1.5 rounded-lg bg-surface px-3 py-1.5 font-medium text-fg ring-1 ring-line-strong transition hover:ring-accent">Ghi Sổ chuẩn và yêu cầu tập sau</Link>
+          {/* TẠM ẨN: nút sang Sổ chuẩn */}
         </div>
       )}
 

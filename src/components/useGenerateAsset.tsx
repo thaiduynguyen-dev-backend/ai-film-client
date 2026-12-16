@@ -4,7 +4,7 @@ import { useCallback, useState } from "react";
 import { useAlert, useConfirm } from "./ConfirmDialog";
 import { useToast } from "./Toast";
 import { generateAssetImage } from "@/lib/assetImages";
-import { imageModel, priceText, useImageModel } from "@/lib/imageModels";
+import { IMAGE_MODELS, imageModel, priceText, useImageModel } from "@/lib/imageModels";
 import type { Asset } from "@/lib/domain";
 import { useImportedScript } from "@/lib/scriptImport";
 import { useWorkspace } from "@/lib/workspace";
@@ -22,28 +22,35 @@ export function useGenerateAsset(): { generate: (a: Pick<Asset, "name" | "prompt
   const alertErr = useAlert();
   const [generating, setGenerating] = useState<ReadonlySet<string>>(() => new Set());
   const mark = (name: string, on: boolean) => setGenerating((s) => { const n = new Set(s); if (on) n.add(name); else n.delete(name); return n; });
-  const [modelKey] = useImageModel();
+  const [modelKey, setModelKey] = useImageModel();
 
   const generate = useCallback(async (a: Pick<Asset, "name" | "prompt" | "ratio" | "image">) => {
     if (!a.prompt) { toast({ title: `${a.name} chưa có prompt ảnh`, desc: "File xlsx cần có prompt ảnh ở tab Ảnh tham chiếu.", tone: "warn" }); return; }
+    let chosen = modelKey;
     const ok = await ask({
-      title: `Tạo ảnh ${a.name} bằng ${imageModel(modelKey).label}?`,
+      title: `Tạo ảnh ${a.name} bằng Seedream?`,
       desc: a.image ? "Ảnh mới thay ảnh hiện tại và quay về trạng thái Chờ duyệt." : "Ảnh tạo từ prompt ảnh trong kịch bản, tốn tiền thật.",
       tone: "danger",
-      rows: [{ label: "Tài sản", value: a.name }, { label: "Model", value: imageModel(modelKey).label }, { label: "Tỉ lệ", value: a.ratio }],
-      amount: priceText(imageModel(modelKey).price),
+      rows: [{ label: "Tài sản", value: a.name }, { label: "Tỉ lệ", value: a.ratio }],
+      select: {
+        label: "Model ảnh",
+        value: modelKey,
+        options: IMAGE_MODELS.map((m) => ({ value: m.key, label: m.label, amount: priceText(m.price), note: m.note })),
+        onChange: (v) => { chosen = imageModel(v).key; },
+      },
       detail: a.prompt,
       note: "Ảnh lỗi hoặc bị chặn kiểm duyệt thì không tính phí. Mất khoảng vài chục giây.",
       confirmLabel: "Tạo ảnh",
     });
     if (!ok) return;
     if (generating.has(a.name)) return;
+    if (chosen !== modelKey) setModelKey(chosen);
     mark(a.name, true);
     const prompt = a.prompt;
     // Hàm trả về ngay sau khi bạn xác nhận; ảnh tạo nền, nhiều ảnh chạy song song
     void (async () => {
     try {
-      const r = await generateAssetImage(project.id, a.name, prompt, a.ratio, modelKey);
+      const r = await generateAssetImage(project.id, a.name, prompt, a.ratio, chosen);
       setAssetImage(a.name, { key: r.key, fileName: `${a.name}-seedream.png` });
       toast({ title: `Đã tạo ảnh ${a.name}`, desc: "Ảnh ở trạng thái Chờ duyệt. Xem rồi duyệt.", tone: "success" });
     } catch (e) {
@@ -52,7 +59,7 @@ export function useGenerateAsset(): { generate: (a: Pick<Asset, "name" | "prompt
       mark(a.name, false);
     }
     })();
-  }, [project.id, setAssetImage, toast, ask, alertErr, modelKey, generating]);
+  }, [project.id, setAssetImage, toast, ask, alertErr, modelKey, setModelKey, generating]);
 
   return { generate, generating };
 }

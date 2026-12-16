@@ -23,6 +23,13 @@ export type ConfirmOpts = {
   single?: boolean;
   confirmLabel?: string;
   cancelLabel?: string;
+  /** Ô chọn trong hộp (ví dụ chọn model). Đổi lựa chọn thì gọi onChange; giá và ghi chú tính lại theo lựa chọn */
+  select?: {
+    label: string;
+    value: string;
+    options: { value: string; label: string; amount?: string; note?: string }[];
+    onChange: (v: string) => void;
+  };
 };
 
 type Ask = (o: ConfirmOpts) => Promise<boolean>;
@@ -45,10 +52,12 @@ const toneCls = {
 export function ConfirmProvider({ children }: { children: ReactNode }) {
   const [cur, setCur] = useState<ConfirmOpts | null>(null);
   const resolver = useRef<((v: boolean) => void) | null>(null);
+  const [pick, setPick] = useState<string>("");
 
   const ask = useCallback<Ask>((o) => {
     resolver.current?.(false);
     setCur(o);
+    setPick(o.select?.value ?? "");
     return new Promise<boolean>((res) => { resolver.current = res; });
   }, []);
 
@@ -69,6 +78,8 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
   }, [cur, close]);
 
   const t = toneCls[cur?.tone ?? "info"];
+  const opt = cur?.select?.options.find((x) => x.value === pick);
+  const amount = opt?.amount ?? cur?.amount;
   const Icon = cur?.tone === "error" ? XCircle : cur?.tone === "danger" ? Coins : cur?.tone === "warn" ? AlertTriangle : Send;
 
   return (
@@ -86,7 +97,21 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
               <button onClick={() => close(false)} aria-label="Đóng" className="rounded-md p-1 text-subtle transition hover:bg-surface-3 hover:text-fg"><X size={16} /></button>
             </div>
 
-            {(cur.rows?.length || cur.amount) && (
+            {cur.select && (
+              <div className="mx-6 mb-3">
+                <label className="mb-1 block text-[12px] text-muted">{cur.select.label}</label>
+                <select
+                  value={pick}
+                  onChange={(e) => { setPick(e.target.value); cur.select?.onChange(e.target.value); }}
+                  className="w-full rounded-xl border border-line-strong bg-surface-2 px-3 py-2 text-[13px] text-fg outline-none focus:border-accent"
+                >
+                  {cur.select.options.map((o) => <option key={o.value} value={o.value}>{o.label}{o.amount ? ` · ${o.amount}` : ""}</option>)}
+                </select>
+                {opt?.note && <p className="mt-1.5 text-[11.5px] leading-snug text-subtle">{opt.note}</p>}
+              </div>
+            )}
+
+            {(cur.rows?.length || amount) && (
               <div className="mx-6 mb-4 overflow-hidden rounded-xl border border-line bg-surface-2/60">
                 {cur.rows?.map((r) => (
                   <div key={r.label} className="flex items-center justify-between gap-4 border-b border-line px-4 py-2.5 text-[13px] last:border-b-0">
@@ -94,10 +119,10 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
                     <span className="text-right font-medium">{r.value}</span>
                   </div>
                 ))}
-                {cur.amount && (
+                {amount && (
                   <div className="flex items-center justify-between gap-4 bg-surface-3/50 px-4 py-3">
                     <span className="text-[13px] text-muted">Ước tính</span>
-                    <span className={`text-[20px] font-semibold tabular-nums ${t.amount}`}>{cur.amount}</span>
+                    <span className={`text-[20px] font-semibold tabular-nums ${t.amount}`}>{amount}</span>
                   </div>
                 )}
               </div>

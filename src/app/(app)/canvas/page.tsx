@@ -16,7 +16,7 @@ import { CanvasCtx, type CanvasCtxValue } from "@/components/canvas/ctx";
 import { nodeTypes } from "@/components/canvas/nodes";
 import { useToast } from "@/components/Toast";
 import { Btn } from "@/components/ui";
-import { checkAudio, checkImage, generateAssetImage, saveLastFrameAsset, uploadAssetAudio, uploadAssetImage, useAssetUrl } from "@/lib/assetImages";
+import { audioSeconds, checkAudio, checkImage, generateAssetImage, saveLastFrameAsset, uploadAssetAudio, uploadAssetImage, useAssetUrl } from "@/lib/assetImages";
 import { useImageModel } from "@/lib/imageModels";
 import VariantDialog, { type VariantInput } from "@/components/canvas/VariantDialog";
 import { captureFrame, type FrameAt } from "@/lib/frameCapture";
@@ -32,6 +32,8 @@ import { costOf, usd, type ModelId } from "@/lib/ark";
 import { useAlert, useConfirm } from "@/components/ConfirmDialog";
 import BusyOverlay from "@/components/BusyOverlay";
 import TrialView from "@/components/TrialView";
+import AudioTrimDialog from "@/components/canvas/AudioTrimDialog";
+import { cutAudio, shareSeconds } from "@/lib/audioCut";
 import { useGenerateAsset } from "@/components/useGenerateAsset";
 import { scriptContextOf, writeImagePrompt } from "@/lib/imagePrompt";
 import { useProject } from "@/lib/store";
@@ -159,6 +161,7 @@ function CanvasInner() {
   const ask = useConfirm();
   const alertErr = useAlert();
   const { generate: genAsset, generating } = useGenerateAsset();
+  const [trimA, setTrimA] = useState<string | null>(null);
   const [writingImg, setWritingImg] = useState<ReadonlySet<string>>(new Set());
   const runs = useRuns();
   const arkMode = useArkMode();
@@ -683,7 +686,44 @@ function CanvasInner() {
       toast({ title: `Chưa gửi thật được ${id}`, desc: `Thiếu file đã tải lên cho: ${missing.join(", ")}. Tải ảnh hoặc audio lên node đó rồi thử lại.`, tone: "warn" });
       return;
     }
+    // Seedance 2.0 (chế độ tham chiếu) chỉ nhận tổng audio tham chiếu tối đa 15,2 giây: kiểm trước để khỏi gửi rồi mới bị từ chối
+    if (audios.length && model.startsWith("2.0")) {
+      const secs = await Promise.all(audios.map((a) => audioSeconds(a.key)));
+      const total = secs.reduce<number>((s, x) => s + (x ?? 0), 0);
+      if (total > 15.2) {
+        const keep = shareSeconds(secs.map((x) => x ?? 0), 15);
+        const cut = await ask({
+          title: `Audio của ${id} dài ${total.toFixed(1)} giây, quá 15,2 giây`,
+          desc: `Seedance ${model} chỉ nhận tổng audio tham chiếu tối đa 15,2 giây mỗi clip. Tool cắt gọn từng giọng cho vừa (lấy đoạn đầu có tiếng) và chỉ dùng bản cắt cho lần gửi này. File giọng gốc không đổi.`,
+          tone: "warn",
+          rows: audios.map((a, i) => ({ label: a.name, value: `${secs[i] != null ? secs[i]!.toFixed(1) : "?"}s → ${keep[i].toFixed(1)}s` })),
+          note: "Muốn giữ đoạn khác của giọng thì Hủy rồi cắt bằng nút cái kéo trên node giọng, hoặc gỡ bớt giọng không nói trong clip này.",
+          confirmLabel: "Tự cắt rồi tiếp tục",
+        });
+        if (!cut) return;
+        try {
+          for (let i = 0; i < audios.length; i++) {
+            if ((secs[i] ?? 0) <= keep[i] + 0.05) continue;
+            const f = await cutAudio(audios[i].key, keep[i]);
+            const r = await uploadAssetAudio(project.id, `${id}_${audios[i].name}_cut`, f);
+            audios[i] = { ...audios[i], key: r.key };
+          }
+        } catch (err) {
+          void alertErr({ title: `Không tự cắt được audio của ${id}`, desc: "Chưa gửi gì, không tốn tiền.", detail: (err as Error).message, note: "Cắt tay bằng nút cái kéo trên node giọng, hoặc kiểm tra R2 đã bật CORS." });
+          return;
+        }
+      }
+    }
     const label = v.opts.draft ? "bản thử 480p" : v.opts.res;
+    // Clip nối tiếp clip trước mà chưa lấy khung cuối làm bối cảnh: báo rõ trước khi tốn tiền
+    const pi = ep.clips.findIndex((c) => c.id === id);
+    const pv = pi > 0 ? viewMap.get(ep.clips[pi - 1].id) : undefined;
+    const chained = !!pv && v.refs.some((n) => names.get(n)?.custom?.from === `${pv.clip.id} · cuối`);
+    const chainWarn = pv && !chained
+      ? (pv.clip.run?.videoUrl
+        ? `Chưa nối khung cuối của ${pv.clip.id} làm bối cảnh. Hủy, mở clip rồi bấm "Dùng khung cuối làm bối cảnh" nếu cần liền mạch. `
+        : `${pv.clip.id} chưa tạo xong nên chưa có khung cuối: clip này sẽ không bắt nhịp theo ${pv.clip.id} (gửi song song). Hủy và chờ ${pv.clip.id} xong nếu cần liền mạch. `)
+      : "";
     const ok = await ask({
       title: `Gửi ${id} lên BytePlus?`,
       desc: "Lệnh sẽ được gửi thật và tốn tiền thật.",
@@ -695,8 +735,8 @@ function CanvasInner() {
         { label: "Tham chiếu", value: `${images.length} ảnh, ${audios.length} audio` },
       ],
       amount: usd(v.cost),
-      note: "Tiền trừ vào tài khoản BytePlus. Clip bị lỗi hoặc bị chặn kiểm duyệt thì không tính phí.",
-      confirmLabel: "Gửi thật",
+      note: `${chainWarn}Tiền trừ vào tài khoản BytePlus. Clip bị lỗi hoặc bị chặn kiểm duyệt thì không tính phí.`,
+      confirmLabel: chainWarn ? "Vẫn gửi" : "Gửi thật",
     });
     if (!ok) return;
     setBusy(id);
@@ -720,7 +760,7 @@ ${raw}`,
     } finally {
       setBusy(null);
     }
-  }, [viewMap, runs, toast, ask, alertErr, arkMode.real, names, project.id, project.ratio, episode]);
+  }, [viewMap, runs, toast, ask, alertErr, arkMode.real, names, project.id, project.ratio, episode, ep.clips]);
   const finalize = useCallback(async (id: string) => {
     const v = viewMap.get(id);
     const df = v?.clip.run?.draftFinal;
@@ -887,6 +927,7 @@ ${raw}`,
       })();
     },
     pickAudio, rename,
+    trimAudio: (n: string) => setTrimA(n),
     setText: (id: string, text: string) => cs.updateCustom(id, { text }),
     removeCustom: (id: string) => { cs.removeCustom(id); runs.clear(id); setOpen((o) => (o === id ? null : o)); },
     variantOf: (n: string) => setVariant(n),
@@ -903,6 +944,7 @@ ${raw}`,
       genImage: (n: string) => f().genImage(n),
       aiImage: (n: string) => f().aiImage(n),
       pickAudio: (n: string) => f().pickAudio(n),
+      trimAudio: (n: string) => f().trimAudio(n),
       rename: (n: string, next: string) => f().rename(n, next),
       setText: (id: string, text: string) => f().setText(id, text),
       removeCustom: (id: string) => f().removeCustom(id),
@@ -981,7 +1023,6 @@ ${raw}`,
           <Check size={16} className="text-ok" />
           <span><b className="font-semibold">Đủ {scriptViews.length}/{scriptViews.length} clip, khoảng {totalSec} giây.</b> Bước tiếp theo là ghép thành tập.</span>
           <Link href="/assemble"><Btn size="sm" variant="primary" icon={Film}>Ghép và xuất tập</Btn></Link>
-          <Link href="/notes/ledger"><Btn size="sm">Ghi Sổ chuẩn</Btn></Link>
         </div>
       )}
       {scriptViews.length > 0 && doneN === scriptViews.length && confirmedN < scriptViews.length && (
@@ -1139,8 +1180,8 @@ ${raw}`,
             onReplace={() => pickVideo(openView.clip.id)}
             prev={(() => {
               const i = allClips.findIndex((c) => c.id === openView.clip.id);
-              const p = i > 0 ? viewMap.get(allClips[i - 1].id) : undefined;
-              return p?.clip.run?.videoUrl ? { id: p.clip.id, linked: openView.refs.some((n) => names.get(n)?.custom?.from === `${p.clip.id} · cuối`) } : undefined;
+              const p = i > 0 && !allClips[i].free ? viewMap.get(allClips[i - 1].id) : undefined;
+              return p ? { id: p.clip.id, ready: !!p.clip.run?.videoUrl, linked: openView.refs.some((n) => names.get(n)?.custom?.from === `${p.clip.id} · cuối`) } : undefined;
             })()}
             scening={shooting}
             onScene={(prevId) => {
@@ -1153,6 +1194,9 @@ ${raw}`,
           />
         )}
       </div>
+      {trimA && names.get(trimA)?.voice?.file?.key && (
+        <AudioTrimDialog name={trimA} fileKey={names.get(trimA)!.voice!.file!.key} onClose={() => setTrimA(null)} onSave={async (f) => { await putVoiceFile(trimA, f); }} />
+      )}
       <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={onFile} />
       <input ref={manyRef} type="file" multiple accept="image/png,image/jpeg,image/webp,.mp3,.wav,audio/mpeg,audio/wav" className="hidden" onChange={(e) => { const fs = Array.from(e.target.files ?? []); e.target.value = ""; if (fs.length) void importFiles(fs, manyAt.current); }} />
       <input ref={videoRef} type="file" accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm" className="hidden" onChange={onVideoFile} />

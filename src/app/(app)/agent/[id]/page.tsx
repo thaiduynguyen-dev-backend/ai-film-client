@@ -49,7 +49,7 @@ function ImportBar({ chat, name, content }: { chat: Chat; name: string; content:
     const t = setTimeout(() => {
       save(d, name);
       toast({ title: `Đã nhập tập ${d.tap} vào «${project.name}»`, desc: `${d.beats.length} cảnh · ${d.assets.length} tài sản · ${d.clips.length} clip. Agent đang viết prompt cho các clip.`, tone: "success" });
-      const stages = { ...chat.stages, script: { ...chat.stages.script, status: "done" as StageStatus }, assets: { ...chat.stages.assets, status: "running" as StageStatus }, clips: { ...chat.stages.clips, status: chat.stages.clips.status === "todo" ? ("running" as StageStatus) : chat.stages.clips.status } };
+      const stages = { ...chat.stages, script: { ...chat.stages.script, status: "done" as StageStatus }, clips: { ...chat.stages.clips, status: chat.stages.clips.status === "todo" ? ("running" as StageStatus) : chat.stages.clips.status } };
       void patchChat(chat.id, { stages }).catch(() => undefined);
       setPending(null);
       setBusy(false);
@@ -139,10 +139,7 @@ function Bubble({ m, chat, last, answered, onPick }: { m: ChatMessage; chat: Cha
 /** Màn của công cụ làm từng khâu (khâu sau Kịch bản chưa do Agent chạy, làm ở các màn này) */
 const STAGE_HREF: Record<StageKey, { href: string; label: string }> = {
   script: { href: "/prepare/script", label: "Màn Kịch bản" },
-  assets: { href: "/prepare/assets", label: "Màn Tài sản" },
-  images: { href: "/prepare/images", label: "Màn Ảnh" },
-  clips: { href: "/canvas", label: "Canvas (prompt clip)" },
-  video: { href: "/canvas", label: "Canvas (gửi video)" },
+  clips: { href: "/canvas", label: "Canvas (tài sản, ảnh, prompt, video)" },
   export: { href: "/assemble", label: "Màn Ghép và xuất" },
 };
 
@@ -300,16 +297,32 @@ function StagePanel({ chat }: { chat: Chat }) {
   };
   const pct = Math.min(100, (chat.spent / Math.max(0.01, chat.budget)) * 100);
 
-  // Khâu Tài sản xong khi mọi tài sản đã có ảnh của kịch bản đang chọn đều được duyệt ở màn Tài sản: tự đồng bộ để khỏi quay mãi
-  const { stored } = useImportedScript();
-  const withImg = stored ? stored.data.assets.filter((a) => stored.assetImages?.[a.name]) : [];
-  const allApproved = withImg.length > 0 && withImg.every((a) => stored?.assetStatus[a.name] === "Đã duyệt");
-  const assetsOpen = chat.stages.assets.status !== "done" && chat.stages.script.status === "done";
+  // Khâu Ghép và xuất: đã có bản xuất của tập đang chọn thì tự đánh dấu xong (kiểm khi mở trang, khi quay lại tab và mỗi 20 giây)
+  const { project: wsProject, episode: wsEpisode } = useWorkspace();
+  const exportStatus = chat.stages.export.status;
+  const clipsStatus = chat.stages.clips.status;
   useEffect(() => {
-    if (!allApproved || !assetsOpen) return;
-    const next = chat.stages.images;
-    patchChat(chat.id, { stages: { ...chat.stages, assets: { ...chat.stages.assets, status: "done" }, images: { ...next, status: next.status === "todo" ? "running" : next.status } } }).catch(() => undefined);
-  }, [allApproved, assetsOpen, chat.id, chat.stages]);
+    if (exportStatus === "done" || clipsStatus === "todo" || !wsProject.id) return;
+    let alive = true;
+    const check = () => {
+      fetch(`/api/ark/exports?project=${encodeURIComponent(wsProject.id)}&episode=${encodeURIComponent(wsEpisode)}`)
+        .then((r) => (r.ok ? r.json() : []))
+        .then((d: unknown) => {
+          if (!alive || !Array.isArray(d) || !d.length) return;
+          alive = false;
+          const stages = { ...chat.stages, export: { ...chat.stages.export, status: "done" as StageStatus } };
+          if (chat.stages.clips.status !== "done") stages.clips = { ...chat.stages.clips, status: "done" };
+          patchChat(chat.id, { stages }).catch(() => undefined);
+          toast({ title: "Đã có bản xuất", desc: `Tập ${wsEpisode} của «${wsProject.name}» đã xuất. Khâu Ghép và xuất được đánh dấu xong.`, tone: "success" });
+        })
+        .catch(() => undefined);
+    };
+    check();
+    const t = setInterval(check, 20000);
+    window.addEventListener("focus", check);
+    return () => { alive = false; clearInterval(t); window.removeEventListener("focus", check); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [exportStatus, clipsStatus, wsProject.id, wsEpisode, chat.id]);
 
   return (
     <aside className="space-y-4">

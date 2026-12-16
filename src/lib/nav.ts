@@ -17,7 +17,7 @@ export const NAV: NavItem[] = [
   { href: "/clip/edit", label: "Clip", hint: "Soạn, shot, khung hình", icon: Clapperboard, prefix: "/clip", help: "nav.clip", hidden: true },
   { href: "/assemble", label: "Ghép và xuất", hint: "Dựng ra phim cuối", icon: Film, prefix: "/assemble", help: "nav.assemble" },
   { href: "/queue", label: "Hàng đợi API", hint: "Theo dõi lệnh gửi BytePlus", icon: Activity, prefix: "/queue", help: "nav.queue" },
-  { href: "/notes/ledger", label: "Sổ chuẩn", hint: "Video thật, yêu cầu tập sau", icon: Scale, prefix: "/notes", help: "nav.notes" },
+  { href: "/notes/ledger", label: "Sổ chuẩn", hint: "Video thật, yêu cầu tập sau", icon: Scale, prefix: "/notes", help: "nav.notes", hidden: true },
   { href: "/guide", label: "Hướng dẫn", hint: "Quy trình dùng tool", icon: BookOpen, prefix: "/guide", help: "nav.guide" },
 ];
 
